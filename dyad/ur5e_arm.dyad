@@ -1,0 +1,83 @@
+# Written by scripts/import_urdf.jl from urdf/ur5e.urdf. Change those, not this file.
+
+"""
+UR5e robot arm: link masses, inertias and joint positions from the published URDF.
+
+`frame_base` is the URDF's `base_link`: z up, x forward. `frame_tool` is its `tool0`,
+on the wrist flange with z pointing out. `axis[i]` and `support[i]` are the two sides of
+joint `i`, from the shoulder pan to the last wrist joint; connect a drive between them.
+"""
+component UR5eArm
+  frame_base = Frame3D() {^frame_base}
+  frame_tool = Frame3D() {^frame_tool}
+  axis = [Spline() for i in 1:6] {^axis}
+  support = [Spline() for i in 1:6] {^support}
+  "Joint angles at the start"
+  parameter q0::Angle[6] = [0.0, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
+  "Turns the controller's base frame to face forward (URDF joint base_link-base_link_inertia)"
+  base_turn = MultibodyComponents.FixedRotation(r = [0, 0, 0], n = [0.0, 0.0, 1.0], angle = 3.141592653589793, render = false)
+  base_link_inertia = MultibodyComponents.URDFBodyCylinder(m = 4.0, r_cm = [0.0, 0.0, 0.0], I_11 = 0.00443333156, I_22 = 0.00443333156, I_33 = 0.0072, I_21 = 0.0, I_31 = 0.0, I_32 = 0.0, r_visual = [0.0, 0.0, 0.0], length_direction = [0.0, 0.0, 1.0], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  shoulder_link = MultibodyComponents.URDFBodyCylinder(m = 3.761, r_cm = [0.0, -0.00193, -0.02561], I_11 = 0.0070021, I_22 = 0.00657286, I_33 = 0.00648091, I_21 = 1.053e-5, I_31 = 7.30000000000004e-7, I_32 = -0.00049994, r_visual = [0.0, 0.0, 0.0], length_direction = [0.0, 0.0, 1.0], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  upper_arm_link = MultibodyComponents.URDFBodyCylinder(m = 8.058, r_cm = [-0.2125, 0.0, 0.11336], I_11 = 0.01505885, I_22 = 0.33388086, I_33 = 0.33247207, I_21 = -5.4e-5, I_31 = 5.63e-6, I_32 = -1.81e-6, r_visual = [0.0, 0.0, 0.138], length_direction = [-1.0, -6.123233995736766e-17, 6.123233995736766e-17], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  forearm_link = MultibodyComponents.URDFBodyCylinder(m = 2.846, r_cm = [-0.2422, 0.0, 0.0265], I_11 = 0.00399632, I_22 = 0.07879254, I_33 = 0.0784851, I_21 = -1.365e-5, I_31 = 0.00137272, I_32 = -6.6e-6, r_visual = [0.0, 0.0, 0.007], length_direction = [-1.0, -6.123233995736766e-17, 6.123233995736766e-17], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  wrist_1_link = MultibodyComponents.URDFBodyCylinder(m = 1.37, r_cm = [0.0, -0.01634, -0.0018], I_11 = 0.00165491, I_22 = 0.00126279, I_33 = 0.00135962, I_21 = 4.380000000000001e-6, I_31 = -2.8199999999999984e-6, I_32 = -0.00010157000000000003, r_visual = [0.0, 0.0, -0.127], length_direction = [0.0, -1.0, 6.123233995736766e-17], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  wrist_2_link = MultibodyComponents.URDFBodyCylinder(m = 1.3, r_cm = [0.0, 0.01634, -0.0018], I_11 = 0.00135617, I_22 = 0.00096614, I_33 = 0.00127827, I_21 = 4.440000000000001e-6, I_31 = 2.7399999999999983e-6, I_32 = 5.048000000000011e-5, r_visual = [0.0, 0.0, -0.0997], length_direction = [0.0, 0.0, 1.0], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  wrist_3_link = MultibodyComponents.URDFBodyCylinder(m = 0.365, r_cm = [0.0, 0.0, -0.001159], I_11 = 0.00018694, I_22 = 0.00018908, I_33 = 0.00025756, I_21 = 6.0e-8, I_31 = -1.7e-7, I_32 = -9.2e-7, r_visual = [0.0, -0.0005, -0.0989], length_direction = [0.0, -1.0, 6.123233995736766e-17], length = 0.1, radius = 0.1, color = [1.0, 0.0, 0.0, 1.0])
+  shoulder_pan_joint = MultibodyComponents.URDFRevolute(r = [0.0, 0.0, 0.1625], n = [1.0, 0.0, 0.0], angle = 0.0, joint_n = [0.0, 0.0, 1.0], axisflange = true)
+  shoulder_lift_joint = MultibodyComponents.URDFRevolute(r = [0.0, 0.0, 0.0], n = [1.0, 0.0, 0.0], angle = 1.570796327, joint_n = [0.0, 0.0, 1.0], axisflange = true)
+  elbow_joint = MultibodyComponents.URDFRevolute(r = [-0.425, 0.0, 0.0], n = [1.0, 0.0, 0.0], angle = 0.0, joint_n = [0.0, 0.0, 1.0], axisflange = true)
+  wrist_1_joint = MultibodyComponents.URDFRevolute(r = [-0.3922, 0.0, 0.1333], n = [1.0, 0.0, 0.0], angle = 0.0, joint_n = [0.0, 0.0, 1.0], axisflange = true)
+  wrist_2_joint = MultibodyComponents.URDFRevolute(r = [0.0, -0.0997, -2.044881182297852e-11], n = [1.0, 0.0, 0.0], angle = 1.570796327, joint_n = [0.0, 0.0, 1.0], axisflange = true)
+  wrist_3_joint = MultibodyComponents.URDFRevolute(r = [0.0, 0.0996, -2.042830148012698e-11], n = [-1.0, 1.2246467990217636e-16, 1.2558973757333719e-26], angle = 1.570796327, joint_n = [0.0, 0.0, 1.0], axisflange = true)
+relations
+  initial shoulder_pan_joint.rev.phi = q0[1]
+  initial shoulder_pan_joint.rev.w = 0.0
+  initial shoulder_lift_joint.rev.phi = q0[2]
+  initial shoulder_lift_joint.rev.w = 0.0
+  initial elbow_joint.rev.phi = q0[3]
+  initial elbow_joint.rev.w = 0.0
+  initial wrist_1_joint.rev.phi = q0[4]
+  initial wrist_1_joint.rev.w = 0.0
+  initial wrist_2_joint.rev.phi = q0[5]
+  initial wrist_2_joint.rev.w = 0.0
+  initial wrist_3_joint.rev.phi = q0[6]
+  initial wrist_3_joint.rev.w = 0.0
+  connect(frame_base, base_turn.frame_a)
+  connect(base_turn.frame_b, base_link_inertia.frame_a)
+  connect(base_link_inertia.frame_a, shoulder_pan_joint.frame_a)
+  connect(shoulder_pan_joint.frame_b, shoulder_link.frame_a)
+  connect(shoulder_link.frame_a, shoulder_lift_joint.frame_a)
+  connect(shoulder_lift_joint.frame_b, upper_arm_link.frame_a)
+  connect(upper_arm_link.frame_a, elbow_joint.frame_a)
+  connect(elbow_joint.frame_b, forearm_link.frame_a)
+  connect(forearm_link.frame_a, wrist_1_joint.frame_a)
+  connect(wrist_1_joint.frame_b, wrist_1_link.frame_a)
+  connect(wrist_1_link.frame_a, wrist_2_joint.frame_a)
+  connect(wrist_2_joint.frame_b, wrist_2_link.frame_a)
+  connect(wrist_2_link.frame_a, wrist_3_joint.frame_a)
+  connect(wrist_3_joint.frame_b, wrist_3_link.frame_a)
+  # tool0 and the last wrist link share a frame
+  connect(wrist_3_link.frame_a, frame_tool)
+  connect(axis[1], shoulder_pan_joint.axis)
+  connect(support[1], shoulder_pan_joint.support)
+  connect(axis[2], shoulder_lift_joint.axis)
+  connect(support[2], shoulder_lift_joint.support)
+  connect(axis[3], elbow_joint.axis)
+  connect(support[3], elbow_joint.support)
+  connect(axis[4], wrist_1_joint.axis)
+  connect(support[4], wrist_1_joint.support)
+  connect(axis[5], wrist_2_joint.axis)
+  connect(support[5], wrist_2_joint.support)
+  connect(axis[6], wrist_3_joint.axis)
+  connect(support[6], wrist_3_joint.support)
+        metadata {
+  "Dyad": {"icons": {"default": "dyad://RobotArmDemo/UR5eArm.svg"}},
+  "_links": {
+    "frame_base": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 450, "y1": 950, "x2": 550, "y2": 1050, "rot": 0}}}},
+    "frame_tool": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 450, "x2": 1050, "y2": 550, "rot": 0}}}},
+    "axis": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 250, "x2": 50, "y2": 350, "rot": 0}}}},
+    "support": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 650, "x2": 50, "y2": 750, "rot": 0}}}}
+  }
+}
+        end
+        

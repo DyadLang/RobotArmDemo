@@ -1,0 +1,56 @@
+"The arm released from rest with free joints. Its first motion depends on every link's mass and inertia."
+test component TestArmRelease
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0])
+  arm = UR5eArm(q0 = [0.3, -1.2, 1.4, -0.9, -1.1, 0.4])
+relations
+  connect(world.frame_b, arm.frame_base)
+end
+
+analysis TestArmReleaseTransient
+  extends TransientAnalysis(stop = 0.01, abstol = 1e-10, reltol = 1e-10)
+  model = TestArmRelease()
+end
+
+"The arm moves between two poses and holds, with ideal torque sources in place of joint drives."
+test component TestArmMove
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0])
+  arm = UR5eArm(q0 = q_start)
+  controller = JointMoveController(N = 6, q_start = q_start, q_target = q_target, t_start = 0.5, duration = 1.5, Kp = [2000.0, 2000.0, 2000.0, 500.0, 500.0, 500.0], Kd = [200.0, 200.0, 200.0, 20.0, 20.0, 20.0])
+  motor = [RotationalComponents.Sources.TorqueSource() for i in 1:6]
+  angle = [RotationalComponents.Sensors.AngleSensor() for i in 1:6]
+  speed = [RotationalComponents.Sensors.VelocitySensor() for i in 1:6]
+  parameter q_start::Real[6] = [0.0, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
+  parameter q_target::Real[6] = [0.8, -1.2, 1.4, -1.7708, -1.5708, 0.8]
+relations
+  connect(world.frame_b, arm.frame_base)
+  for i in 1:6
+    connect(motor[i].spline, arm.axis[i])
+    connect(motor[i].support, arm.support[i])
+    connect(angle[i].spline, arm.axis[i])
+    connect(speed[i].spline, arm.axis[i])
+    connect(angle[i].phi, controller.q[i])
+    connect(speed[i].w, controller.qd[i])
+    connect(controller.tau[i], motor[i].tau)
+  end
+end
+
+analysis TestArmMoveTransient
+  extends TransientAnalysis(stop = 5.0, abstol = 1e-8, reltol = 1e-8)
+  model = TestArmMove()
+end
+
+"A 0.1 kg ball dropped onto a fixed one. It should settle with the contact carrying its weight."
+test component TestContactDrop
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0])
+  base = MultibodyComponents.Fixed(r = [0.0, 0.0, 0.0])
+  ball = MultibodyComponents.Body(m = 0.1, orientation_state = MultibodyComponents.OrientationState.Quaternion(), r_0(initial = [0.0, 0.0, 0.09]), I_11 = 1.0e-4, I_22 = 1.0e-4, I_33 = 1.0e-4)
+  contact = SphereContact(r_a = 0.03, r_b = 0.03)
+relations
+  connect(base.frame_b, contact.frame_a)
+  connect(ball.frame_a, contact.frame_b)
+end
+
+analysis TestContactDropTransient
+  extends TransientAnalysis(stop = 1.0)
+  model = TestContactDrop()
+end

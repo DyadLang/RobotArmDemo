@@ -1,0 +1,8 @@
+# Environment for importing the URDF. The importer is a MultibodyComponents
+# extension that needs the four packages after it.
+[deps]
+MultibodyComponents = "01883e52-22cd-4538-b14d-b44f958a131d"
+Graphs = "86223c79-3864-5bf0-83f7-82e725a168b6"
+JuliaFormatter = "98e50ef6-434e-11e9-1051-2b60c6c9e899"
+LightXML = "9c8b4983-aa76-5018-a973-4c85ecc9e179"
+MetaGraphsNext = "fa8bd995-216d-47f1-8a91-f3b68fbeb377"

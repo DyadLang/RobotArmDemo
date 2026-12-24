@@ -1,0 +1,78 @@
+"""
+Contact with friction between two spheres, for example a fingertip and a part.
+
+The normal force is a one-sided spring and damper: it pushes the spheres apart and is smoothed
+at first touch. Friction opposes slip with a Stribeck curve. It is regularized near zero slip,
+so a gripped part creeps very slowly instead of sticking completely.
+"""
+component SphereContact
+  "Centre of sphere A"
+  frame_a = Frame3D() {^frame_a}
+  "Centre of sphere B"
+  frame_b = Frame3D() {^frame_b}
+  "Radius of sphere A"
+  parameter r_a::Length = 0.012
+  "Radius of sphere B"
+  parameter r_b::Length = 0.04
+  "Contact stiffness, N/m"
+  parameter k_n::Real = 1.0e4
+  "Contact damping per metre of overlap, N.s/m^2"
+  parameter d_n::Real = 5.0e4
+  "Sliding friction coefficient"
+  parameter mu_c::Real = 0.8
+  "Friction coefficient at low slip speed"
+  parameter mu_s::Real = 1.0
+  "Stribeck speed"
+  parameter v_s::Velocity = 0.02
+  "Slip speed below which friction fades out"
+  parameter v_eps::Velocity = 1.0e-3
+  "Distance over which first touch is smoothed"
+  parameter delta_eps::Length = 1.0e-4
+  "Keeps the square roots differentiable at zero"
+  parameter s_small::Real = 1.0e-9
+  variable r_rel::Position[3]
+  variable dist::Length
+  variable e::Real[3]
+  variable gap::Real
+  variable pen::Real
+  variable v_rel::Velocity[3]
+  variable v_n::Velocity
+  variable v_t_vec::Velocity[3]
+  variable v_t::Velocity
+  variable Fn::Real
+  variable mu::Real
+  variable F_b::Dyad.Force[3]
+  variable T_b::Dyad.Torque[3]
+  variable T_a::Dyad.Torque[3]
+relations
+  # Geometry: `e` points from A to B, `pen` is the smoothed overlap
+  r_rel = frame_b.r_0 - frame_a.r_0
+  dist = sqrt(dot(r_rel, r_rel) + s_small^2)
+  e = r_rel / dist
+  gap = dist - (r_a + r_b)
+  pen = (sqrt(gap^2 + delta_eps^2) - gap) / 2
+  # Approach and slip speed
+  v_rel = der(frame_b.r_0) - der(frame_a.r_0)
+  v_n = dot(v_rel, e)
+  v_t_vec = v_rel - v_n * e
+  v_t = sqrt(dot(v_t_vec, v_t_vec) + s_small^2)
+  # Force on B, in world coordinates
+  Fn = k_n * pen - d_n * pen * v_n
+  mu = mu_c + (mu_s - mu_c) * exp(-(v_t / v_s)^2)
+  F_b = Fn * e - (mu * Fn / sqrt(v_t^2 + v_eps^2)) * v_t_vec
+  # The force acts at the surfaces, so it also turns each body
+  T_b = cross(-r_b * e, F_b)
+  T_a = cross(r_a * e, -F_b)
+  # Frames use body coordinates and the opposite sign
+  frame_b.f = -(frame_b.R * F_b)
+  frame_b.tau = -(frame_b.R * T_b)
+  frame_a.f = frame_a.R * F_b
+  frame_a.tau = -(frame_a.R * T_a)
+metadata {
+  "Dyad": {"icons": {"default": "dyad://RobotArmDemo/SphereContact.svg"}},
+  "_links": {
+    "frame_a": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 450, "x2": 50, "y2": 550, "rot": 0}}}},
+    "frame_b": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 450, "x2": 1050, "y2": 550, "rot": 0}}}}
+  }
+}
+end

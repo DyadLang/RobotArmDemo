@@ -1,0 +1,48 @@
+"""
+Moves the joints smoothly from one pose to another and holds them there.
+
+The reference follows a smoothstep from `q_start` to `q_target`, starting at `t_start` and
+lasting `duration`, with zero speed at both ends. Each joint is a spring and damper around it:
+`tau = Kp * (q_ref - q) - Kd * qd`. There is no gravity compensation, so a loaded joint
+settles `gravity torque / Kp` away from its target.
+"""
+component JointMoveController
+  "Number of joints"
+  structural parameter N::Integer = 6
+  "Joint angles, rad"
+  q = [RealInput() for i in 1:N] {^q}
+  "Joint speeds, rad/s"
+  qd = [RealInput() for i in 1:N] {^qd}
+  "Joint torques, N.m"
+  tau = [RealOutput() for i in 1:N] {^tau}
+  "Pose before the move, rad"
+  parameter q_start::Real[N] = fill(0.0, N)
+  "Pose after the move, rad"
+  parameter q_target::Real[N] = fill(0.0, N)
+  "When the move starts"
+  parameter t_start::Time = 0.0
+  "How long the move takes"
+  parameter duration::Time = 1.5
+  "Stiffness, N.m/rad"
+  parameter Kp::Real[N] = fill(100.0, N)
+  "Damping, N.m.s/rad"
+  parameter Kd::Real[N] = fill(10.0, N)
+  variable x::Real
+  variable s::Real
+  variable q_ref::Real[N]
+relations
+  x = max(0.0, min(1.0, (time - t_start) / duration))
+  s = x * x * (3.0 - 2.0 * x)
+  for i in 1:N
+    q_ref[i] = q_start[i] + s * (q_target[i] - q_start[i])
+    tau[i] = Kp[i] * (q_ref[i] - q[i]) - Kd[i] * qd[i]
+  end
+metadata {
+  "Dyad": {"icons": {"default": "dyad://RobotArmDemo/JointMoveController.svg"}},
+  "_links": {
+    "q": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 250, "x2": 50, "y2": 350, "rot": 0}}}},
+    "qd": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 650, "x2": 50, "y2": 750, "rot": 0}}}},
+    "tau": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 450, "x2": 1050, "y2": 550, "rot": 0}}}}
+  }
+}
+end
