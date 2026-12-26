@@ -11,6 +11,22 @@ const CODE_LIMIT = 1e-6
     println("  5 kg, corrected, controller at 1 kHz: ", round(1000norm(box - PLACE), digits = 2), " mm")
     @test 1000norm(box - PLACE) <= PLACEMENT_LIMIT
 
+    # The tuned gains work at 1 kHz too. They follow the plan more closely than the starting ones.
+    tuned = RobotArmDemo.SampledPlace5kgTuned()
+    n = symbolic_container(tuned)
+    @test SciMLBase.successful_retcode(tuned.sol)
+    times = 0.3:0.02:3.2
+    distances(sol, model) = [1000norm(sol(t, idxs = [model.box.frame_a.r_0[i] for i in 1:3]) - planned(t)) for t in times]
+    path = r.sol[[m.reference.q_ref[i] for i in 1:6]]
+    planned(t) = (tool_pose(REF, path[round(Int, 1000t) + 1]) * [0, 0, 0.12, 1])[1:3]
+    rms(x) = sqrt(sum(abs2, x) / length(x))
+    before, after = rms(distances(r.sol, m)), rms(distances(tuned.sol, n))
+    at_rest = 1000norm(tuned.sol(T_MEASURE, idxs = [n.box.frame_a.r_0[i] for i in 1:3]) - PLACE)
+    println("  tracking error at 1 kHz: ", round(before, digits = 2), " mm RMS with the starting gains, ", round(after, digits = 2),
+            " mm with the tuned ones, which place the box within ", round(at_rest, digits = 2), " mm")
+    @test after < 0.75before
+    @test at_rest <= PLACEMENT_LIMIT
+
     # What went into and came out of the Dyad controller at every sample
     recorded(name) = r.sol[[getproperty(m.controller, name)[i] for i in 1:6]]
     payload = r.sol[m.controller.payload]

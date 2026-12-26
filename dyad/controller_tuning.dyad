@@ -1,0 +1,37 @@
+"""
+Tunes the twelve gains of the arm's controller so that the box follows its planned path more
+closely.
+
+It minimizes the distance between the box and its planned position, measured every `step` from
+`start` to `stop`. The search uses gradients taken through the solution of the whole model: arm,
+drives, friction and controller. The model needs the parameters `Kp` and `Kd` and the variable
+`miss`.
+
+In continuous time stiffer gains always track better, so each gain may change by `largest_change`
+at most. That stands for the 1 kHz loop of the real controller, which can't follow gains that are
+much higher.
+"""
+partial analysis ControllerTuning
+  extends Analysis
+  model = Dyad.EmptyComponent()
+  "Start of the part of the move that counts"
+  parameter start::Time = 0.3
+  "End of the part of the move that counts"
+  parameter stop::Time = 3.2
+  "Time between two points that count"
+  parameter step::Time = 0.02
+  "Largest factor by which a gain may grow or shrink"
+  parameter largest_change::Real = 2.0
+  "Cost of changing a gain by a factor of e, mm. Keeps gains that don't matter where they are"
+  parameter cost_of_change::Real = 1.0
+  "Most steps the search may take"
+  parameter iterations::Integer = 10
+  parameter abstol::Real = 1e-7
+  parameter reltol::Real = 1e-7
+end
+
+"Gains for the 5 kg payload with the correction on."
+analysis TuneGains5kg
+  extends ControllerTuning()
+  model = RigidPickPlace(payload = 5.0, payload_told = 5.0, correction = 1.0)
+end
