@@ -15,8 +15,9 @@ correction in the controller brings that to 0.3 mm.** About 2 mm of the error is
 up, which the motor encoders can't see. The rest is payload weight the controller didn't know
 about.
 
-> **Status: first milestone.** The arm has real joint drives and places a box that is fixed to
-> its tool. The full demo is planned in
+> **Status: second milestone.** The arm has real joint drives and places a box that is fixed to
+> its tool. Its controller is tested on 1000 randomized moves, runs at 1 kHz and is available as
+> C code. The full demo is planned in
 > [DyadDemos#62](https://github.com/DyadLang/DyadDemos/issues/62). See
 > [What is not here yet](#what-is-not-here-yet).
 
@@ -29,8 +30,8 @@ clone this repository and open the folder. From a terminal:
 julia +dyad-3.6.0 --project=. -e "using Pkg; Pkg.instantiate(); Pkg.test()"
 ```
 
-The six test groups can also run separately, for example `Pkg.test(test_args = ["place"])`.
-Each takes two to five minutes, mostly compiling.
+The nine test groups can also run separately, for example `Pkg.test(test_args = ["place"])`.
+Each takes two to seven minutes, mostly compiling.
 
 To see the correction work, run the same move with it off and on:
 
@@ -68,6 +69,84 @@ error is below 0.01 mm.
 
 ![Distance of the box from its planned position during the move, for the 5 kg payload](./assets/placement_error.png)
 
+The arm starts with its gears unloaded, so the box first drops a few millimetres before the
+controller catches it. That is over before the move starts.
+
+## Randomized runs
+
+`PlacementEnsemble` repeats the move 1000 times with the correction on, and
+`PlacementEnsembleUncorrected` does the same 1000 moves with it off. Each run draws a payload
+between 0 and 5 kg, changes the friction of every joint by up to 30 %, and starts each of the
+three moves up to 5 ms early or late. The controller is told the payload. The draws come from a
+fixed seed.
+
+| | Correction off | Correction on |
+|---|---|---|
+| Failed runs | 0 | 0 |
+| Placement error, median | 3.46 mm | 0.35 mm |
+| Placement error, 95 % of runs are below | 5.15 mm | 0.42 mm |
+| Placement error, largest | 5.45 mm | 0.46 mm |
+| Runs above 2 mm | 837 | 0 |
+| Largest error during the move, median | 5.07 mm | 1.98 mm |
+| Largest error during the move, largest | 8.05 mm | 2.87 mm |
+
+![Placement error of every run against its payload](./assets/ensemble.png)
+
+A run failed if the solver didn't reach the end. The speed was about 22,000 runs per hour on 8
+cores of a Neoverse-N1 server, plus about 5 minutes to compile. To use all your cores, start
+Julia with `--threads=auto`:
+
+```julia
+using RobotArmDemo
+result = PlacementEnsemble()     # result.runs is a table with one row per run
+```
+
+## The controller as C code
+
+`JointControllerCode` writes C code for one joint's controller, and `ArmControllerCode` for all
+six joints with the arm and payload weight. The files go to a new temporary folder, or to the
+`folder` you give.
+
+```julia
+code = ArmControllerCode()
+code.folder                      # top.c, top.h
+```
+
+The test records what goes into and comes out of the Dyad controller at each of 3500 samples of
+the 5 kg move, then feeds the same inputs to the C code.
+
+| | Largest relative difference | Limit | Machine code |
+|---|---|---|---|
+| One joint | 0 | 1e-6 | 236 bytes |
+| Six joints with the arm model | 4.4e-14 | 1e-6 | 9.8 kB |
+
+The six joints share the same code and differ only in their gains and gear stiffness. The sizes
+are for 64-bit ARM with `clang -O2`, without the math library. One call of the full controller
+takes about 0.03 ms on the server above, of the 1 ms it has.
+
+In `SampledPlace5kg` the controller runs 1000 times per second on sampled encoder values, as on a
+real robot. The box lands 0.32 mm from its place, the same as in continuous time.
+
+## Tuning the gains
+
+`TuneGains5kg` tunes the twelve gains of the controller so that the 5 kg box follows its planned
+path more closely. It takes gradients through the solution of the whole model.
+
+| | Starting gains | Tuned gains |
+|---|---|---|
+| Position gains, N·m/rad | 10 000 (large), 1000 (wrists) | 20 000 (large), 2000, 2000, 1000 (wrists) |
+| Speed gains, N·m·s/rad | 250 (large), 20 (wrists) | 238, 500, 500 (large), 17, 21, 20 (wrists) |
+| Error during the move, RMS | 1.28 mm | 0.76 mm |
+| Error during the move, largest | 2.71 mm | 1.55 mm |
+
+One gradient for all twelve gains takes 6.1 s on 4 cores, and one simulation takes 0.5 s. The
+gradients agree with finite differences to 0.1 % or better.
+
+Most of the gains end at the limit of twice their starting value. In continuous time, stiffer
+always tracks better; what stops a real controller is its sample rate. So the limit is a choice,
+and `SampledPlace5kgTuned` checks it: at 1 kHz the tuned gains also give 0.76 mm RMS, and they
+place the box within 0.08 mm. The other analyses keep the starting gains.
+
 ## The model
 
 | Component | What it models |
@@ -77,10 +156,12 @@ error is below 0.01 mm.
 | `WristDrive` | the same drive with the values of a wrist joint |
 | `DrivenArm` | the arm with a drive on each joint; encoders on the motor side |
 | `ArmReference` | the planned motion through a list of poses |
-| `ArmController` | tracks the plan from the motor encoders, with the payload and gear correction |
+| `JointController` | tracks one joint's plan from its motor encoder, with the gear correction |
+| `ArmController` | six joint controllers, with the weight of the arm and the payload |
 | `UR5eStatics` | what the controller knows about the arm: holding torque and tool position |
 | `Payload` | a solid box fixed to the tool |
 | `RigidPickPlace` | all of it together |
+| `SampledPickPlace` | the same, with the controller on a 1 kHz clock |
 | `JointMoveController` | a plain move between two poses with no weight compensation, kept for comparison |
 | `SphereContact` | 3D contact with friction between two spheres, for the gripper to build on |
 
@@ -90,6 +171,13 @@ error is below 0.01 mm.
 | `Place5kg`, `Place5kgCorrected` | the 5 kg payload, correction off and on |
 | `Place5kgPayloadOnly` | 5 kg, right payload, gear twist ignored |
 | `Place5kgWrongPayload` | 5 kg, but the controller is told 0.5 kg |
+| `SampledPlace5kg`, `SampledPlace5kgTuned` | 5 kg with the controller at 1 kHz, starting and tuned gains |
+| `PlacementEnsemble`, `PlacementEnsembleUncorrected` | 1000 randomized moves, correction on and off |
+| `JointControllerCode`, `ArmControllerCode` | C code of the controller |
+| `TuneGains5kg` | gains tuned with gradients |
+
+`EnsembleRunner`, `ControllerCode` and `ControllerTuning` are the general forms of the last three.
+Extend them to use another model or other settings.
 
 The `Test...Transient` analyses check single parts: a drive on its own, the arm released from
 rest, a move without weight compensation, and a ball dropped onto another.
@@ -127,9 +215,9 @@ gets stiffer as it is loaded; the model uses one value.
 ### Solver
 
 The six-drive arm is stiff, so the analyses keep Dyad's default choice of an implicit solver,
-which picks Rodas5P. A 3.5 s pick-and-place move takes about 2 s to solve at a tolerance of
-1e-8, on one core of a Neoverse-N1 server, after compiling. The two drive tests that aren't
-stiff use `ODEAlg.Auto()`, which takes about half the steps there at the same accuracy.
+which picks Rodas5P. A 3.5 s pick-and-place move takes about 1 s to solve at a tolerance of 1e-8,
+on one core of a Neoverse-N1 server. Calling the analysis again takes about 6 s, because the
+model is simplified again, and the first call takes about 3 minutes.
 
 Gravity must point along the arm's −z axis: use `World(n = [0, 0, -1])`. The library default is
 −y, which would mount the arm sideways.
@@ -151,7 +239,7 @@ imported; the links are drawn as cylinders of roughly the right size.
 
 The poses in `RigidPickPlace` were worked out once with `scripts/plan_waypoints.jl`, which
 solves for the joint angles that put the box at each position with the tool pointing down. The
-two pictures on this page come from `scripts/figures/make_figures.jl`.
+pictures on this page come from `scripts/figures/make_figures.jl`.
 
 ## How it was checked
 
@@ -161,6 +249,7 @@ shares no code with the importer:
 - **Geometry:** tool position within 1 µm, and matching orientation, at three points of a move.
 - **Masses and inertias:** joint accelerations on release within 0.01 %.
 - **Holding torque:** within 0.001 N·m of the weight of the arm and a 5 kg payload.
+- **Placement without friction:** the same as a hand calculation from the URDF to 0.001 mm.
 - **The controller's holding torque and tool position:** the same to 1e-6 N·m and 0.01 µm along
   the move.
 
@@ -175,8 +264,6 @@ pick-and-place arm at rest that moves the box by about 0.005 mm per second.
 
 - **Gripper, box on a table, and contact.** The box is fixed to the tool. `SphereContact`
   handles spheres only.
-- **Randomized runs** over payload, friction and timing.
-- **C code** for the controller, and tuning with gradients.
 
 ## Sources
 

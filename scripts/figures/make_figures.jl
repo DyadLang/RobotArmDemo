@@ -15,8 +15,10 @@ const CASES = [
     "corrected" => (Place5kgCorrected, "#0fa57a"),
 ]
 
+const INK, QUIET = "#191919", "#666666"
+
 function error_figure()
-    ink, quiet = "#191919", "#666666"
+    ink, quiet = INK, QUIET
     fig = Figure(size = (900, 440), backgroundcolor = :white, fontsize = 15)
     ax = Axis(fig[1, 1]; title = "Distance of the 5 kg box from its planned position", titlealign = :left, titlecolor = ink,
         xlabel = "Time, s", ylabel = "mm", xlabelcolor = quiet, ylabelcolor = quiet, xticklabelcolor = quiet, yticklabelcolor = quiet,
@@ -34,6 +36,24 @@ function error_figure()
     return fig
 end
 
+# Placement error of every run of the two ensembles, against its payload
+function ensemble_figure()
+    fig = Figure(size = (900, 440), backgroundcolor = :white, fontsize = 15)
+    ax = Axis(fig[1, 1]; title = "Placement error of 1000 randomized moves, with and without the correction", titlealign = :left, titlecolor = INK,
+        xlabel = "Payload, kg", ylabel = "mm", xlabelcolor = QUIET, ylabelcolor = QUIET, xticklabelcolor = QUIET, yticklabelcolor = QUIET,
+        xgridvisible = false, ygridcolor = "#e7e7e7", topspinevisible = false, rightspinevisible = false, leftspinevisible = false,
+        yticksvisible = false, xticks = 0:5, limits = (0, 6, 0, 6))
+    hlines!(ax, 2.0; color = QUIET, linewidth = 1.5, linestyle = :dash)
+    text!(ax, 5.95, 2.08; text = "limit, 2 mm", color = QUIET, align = (:right, :bottom))
+    for (label, analysis, color) in (("no correction", PlacementEnsembleUncorrected, "#257de0"), ("corrected", PlacementEnsemble, "#0fa57a"))
+        runs = analysis().runs
+        scatter!(ax, runs.payload, runs.placement; color = (color, 0.55), markersize = 6, strokewidth = 0)
+        heaviest = argmax(runs.payload)
+        text!(ax, 5.08, runs.placement[heaviest]; text = label, color = INK, align = (:left, :center))
+    end
+    return fig
+end
+
 function arm_picture()
     model = RigidPickPlace(; name = :cell)
     result = Place500gCorrected()
@@ -45,4 +65,5 @@ function arm_picture()
 end
 
 save(joinpath(ASSETS, "placement_error.png"), error_figure(); px_per_unit = 2)
+save(joinpath(ASSETS, "ensemble.png"), ensemble_figure(); px_per_unit = 2)
 save(joinpath(ASSETS, "arm.png"), arm_picture())
