@@ -213,6 +213,7 @@ component.
 end
 
 
+include("DrivenArm_definition.jl")
 include("JointDrive_definition.jl")
 include("JointMoveController_definition.jl")
 include("SphereContact_definition.jl")

@@ -20,7 +20,7 @@ The drive of one of the three wrist joints: `JointDrive` with a smaller motor an
 | `J_rotor`         | Inertia of the rotor and wave generator, on the motor shaft                         | kg.m2  |   1.0e-5 |
 | `tau_coulomb`         | Coulomb friction, felt at the output                         | N.m  |   1.0 |
 | `d_viscous`         | Viscous friction, felt at the output                         | N.m.s/rad  |   0.5 |
-| `w_stick`         | Joint speed below which Coulomb friction fades out; a stuck joint creeps slower than this                         | rad/s  |   3.0e-4 |
+| `w_stick`         | Joint speed below which Coulomb friction fades out; a stuck joint creeps slower than this                         | rad/s  |   1.0e-5 |
 | `friction_scale`         | Scales both kinds of friction                         | --  |   1.0 |
 | `k_motor`         | Motor torque constant                         | N.m/A  |   0.05 |
 | `R_winding`         | Winding resistance                         | Ω  |   0.6 |
@@ -40,7 +40,7 @@ The drive of one of the three wrist joints: `JointDrive` with a smaller motor an
 | ------------ | ----------------------------------- | ------ |
 | `twist`         | Angle the gear winds up under load                         | rad  |
 """
-@component function WristDrive(; name = nothing, var"ratio"=Float64(100.0), var"tau_max"=Float64(28.0), var"stiffness"=Float64(6000.0), var"damping"=Float64(3.0), var"J_rotor"=0.00001, var"tau_coulomb"=Float64(1.0), var"d_viscous"=0.5, var"w_stick"=0.0003, var"friction_scale"=Float64(1.0), var"k_motor"=0.05, var"R_winding"=0.6, var"q0"=Float64(0.0), __overrides = Dict{String, Any}())
+@component function WristDrive(; name = nothing, var"ratio"=Float64(100.0), var"tau_max"=Float64(28.0), var"stiffness"=Float64(6000.0), var"damping"=Float64(3.0), var"J_rotor"=0.00001, var"tau_coulomb"=Float64(1.0), var"d_viscous"=0.5, var"w_stick"=0.00001, var"friction_scale"=Float64(1.0), var"k_motor"=0.05, var"R_winding"=0.6, var"q0"=Float64(0.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:

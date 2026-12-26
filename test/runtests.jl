@@ -8,10 +8,12 @@ include("urdf_reference.jl")
 include("../generated/tests.jl")
 
 const G = 9.80665
-angles(m) = [m.arm.shoulder_pan_joint.rev.phi, m.arm.shoulder_lift_joint.rev.phi, m.arm.elbow_joint.rev.phi,
-             m.arm.wrist_1_joint.rev.phi, m.arm.wrist_2_joint.rev.phi, m.arm.wrist_3_joint.rev.phi]
-speeds(m) = [m.arm.shoulder_pan_joint.rev.w, m.arm.shoulder_lift_joint.rev.w, m.arm.elbow_joint.rev.w,
-             m.arm.wrist_1_joint.rev.w, m.arm.wrist_2_joint.rev.w, m.arm.wrist_3_joint.rev.w]
+const JOINTS = (:shoulder_pan_joint, :shoulder_lift_joint, :elbow_joint, :wrist_1_joint, :wrist_2_joint, :wrist_3_joint)
+angles(arm) = [getproperty(arm, j).rev.phi for j in JOINTS]
+speeds(arm) = [getproperty(arm, j).rev.w for j in JOINTS]
+joint_torques(arm) = [getproperty(arm, j).rev.tau for j in JOINTS]
+# Gear stiffness of the six drives, from `JointDrive` and `WristDrive`
+const STIFFNESS = [25.0e3, 25.0e3, 25.0e3, 6.0e3, 6.0e3, 6.0e3]
 
 # The expected values here come from `urdf_reference.jl`, which reads the URDF itself
 # and shares no code with the importer or the Dyad model.

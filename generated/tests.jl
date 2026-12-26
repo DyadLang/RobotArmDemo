@@ -18,6 +18,7 @@ end
 include("test_internals.jl")
 
 @testset "`RobotArmDemo`" begin
+include("DrivenArm_test.jl")
 include("JointDrive_test.jl")
 include("JointMoveController_test.jl")
 include("SphereContact_test.jl")

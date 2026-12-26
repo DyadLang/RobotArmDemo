@@ -17,7 +17,7 @@ end
     m = symbolic_container(r)
     @test SciMLBase.successful_retcode(r.sol)
     @test r.sol(20.0, idxs = m.load_turning.w) ≈ (4.5 - 3.0) / 1.5 rtol = 1e-3
-    @test abs(r.sol(20.0, idxs = m.load_stuck.w)) < 3e-4
+    @test abs(r.sol(20.0, idxs = m.load_stuck.w)) < 1e-5
     println("  steady speed at 4.5 N.m: ", round(r.sol(20.0, idxs = m.load_turning.w), digits = 5),
             " rad/s; creep at 2.4 N.m: ", round(1e3r.sol(20.0, idxs = m.load_stuck.w), digits = 4), " mrad/s")
 end

@@ -9,6 +9,7 @@ if isfile(joinpath((@__DIR__) |> Base.dirname, "dyad", "experiments.jl"))
 end
 
 
+include("DrivenArm_experiment.jl")
 include("JointDrive_experiment.jl")
 include("JointMoveController_experiment.jl")
 include("SphereContact_experiment.jl")

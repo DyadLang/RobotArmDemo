@@ -42,7 +42,7 @@ component JointDrive
   "Viscous friction, felt at the output"
   parameter d_viscous::RotationalDampingConstant = 1.5
   "Joint speed below which Coulomb friction fades out; a stuck joint creeps slower than this"
-  parameter w_stick::AngularVelocity = 3.0e-4
+  parameter w_stick::AngularVelocity = 1.0e-5
   "Scales both kinds of friction"
   parameter friction_scale::Real = 1.0
   "Motor torque constant"

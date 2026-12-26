@@ -7,12 +7,43 @@
 #   - it drops links that are only named frames (no mass, and names Dyad can't use);
 #   - it exposes each joint's drive flange, because the UR5e joints have zero damping
 #     and the importer only adds the flange to damped joints;
-#   - it replaces the importer's fixed world with mounting frames at base and tool.
+#   - it replaces the importer's fixed world with mounting frames at base and tool;
+#   - it draws each link with a few cylinders, because the importer doesn't read meshes
+#     and would draw all seven links as the same short cylinder.
 using MultibodyComponents, LightXML, Graphs, MetaGraphsNext, JuliaFormatter
 
 const ROOT = joinpath(@__DIR__, "..")
 const JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
                 "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
+
+# What the arm looks like: tubes and joint housings, sized by eye around the URDF's joint
+# positions. Each is (start, direction, length, radius) in metres in the link's frame. They
+# are for animations only and have no mass.
+const GREY = [0.72, 0.75, 0.78, 1.0]
+const BLUE = [0.35, 0.58, 0.74, 1.0]
+const X, Y, Z = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+const XBACK, YBACK = [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]
+const SHAPES = [
+    "base_link_inertia" => [(GREY, [0.0, 0.0, 0.0], Z, 0.09, 0.075)],
+    "shoulder_link" => [(GREY, [0.0, 0.0, -0.07], Z, 0.13, 0.06), (BLUE, [0.0, -0.07, 0.0], Y, 0.02, 0.055)],
+    "upper_arm_link" => [(GREY, [0.0, 0.0, 0.138], XBACK, 0.425, 0.045), (GREY, [0.0, 0.0, 0.07], Z, 0.125, 0.06),
+                         (BLUE, [0.0, 0.0, 0.195], Z, 0.015, 0.055), (GREY, [-0.425, 0.0, 0.075], Z, 0.12, 0.052)],
+    "forearm_link" => [(GREY, [0.0, 0.0, 0.007], XBACK, 0.3922, 0.037), (BLUE, [0.0, 0.0, -0.05], Z, 0.115, 0.048),
+                       (GREY, [-0.3922, 0.0, -0.04], Z, 0.12, 0.038)],
+    "wrist_1_link" => [(GREY, [0.0, 0.0, -0.05], Z, 0.095, 0.038), (BLUE, [0.0, 0.0, 0.0], YBACK, 0.055, 0.037)],
+    "wrist_2_link" => [(GREY, [0.0, 0.0, -0.045], Z, 0.09, 0.038), (BLUE, [0.0, 0.0, 0.0], Y, 0.055, 0.037)],
+    "wrist_3_link" => [(GREY, [0.0, 0.0, -0.043], Z, 0.043, 0.037)],
+]
+
+# The importer's own cylinder becomes the first shape; the rest are added as visualizers.
+function draw(line, shapes)
+    color, start, direction, length, radius = first(shapes)
+    return replace(line, r"r_visual = .*\)$" => "r_visual = $(start + direction * length / 2), " *
+        "length_direction = $direction, length = $length, radius = $radius, color = $color)")
+end
+visualizer(name, (color, start, direction, length, radius)) =
+    "$name = MultibodyComponents.CylinderVisualizer(r_shape = $start, length_direction = $direction, " *
+    "length = $length, radius = $radius, color = $color)"
 
 function chain_only(urdf)
     doc = parse_file(urdf)
@@ -32,7 +63,16 @@ function import_arm(; urdf = joinpath(ROOT, "urdf", "ur5e.urdf"), out = joinpath
     lines = strip.(split(urdf2dyad(chain_only(urdf)), '\n'))
     parts = filter(l -> occursin(" = MultibodyComponents.", l) && !startswith(l, "world"), lines)
     parts = map(parts) do l
-        occursin("URDFRevolute", l) ? replace(l, r"\)$" => ", axisflange = true)") : l
+        occursin("URDFRevolute", l) ? replace(l, r"\)$" => ", axisflange = true, render = false)") : l
+    end
+    covers, cover_links = String[], String[]
+    for (link, shapes) in SHAPES
+        i = findfirst(startswith("$link ="), parts)
+        parts[i] = draw(parts[i], shapes)
+        for (n, shape) in enumerate(shapes[2:end])
+            push!(covers, visualizer("$(link)_cover_$n", shape))
+            push!(cover_links, "connect($link.frame_a, $(link)_cover_$n.frame_a)")
+        end
     end
     links = filter(l -> startswith(l, "connect(") && !occursin("world", l), lines)
     @assert count(contains("URDFRevolute"), parts) == 6 && length(links) == 12
@@ -58,12 +98,15 @@ function import_arm(; urdf = joinpath(ROOT, "urdf", "ur5e.urdf"), out = joinpath
           base_turn = MultibodyComponents.FixedRotation(r = [0, 0, 0], n = [0.0, 0.0, 1.0], angle = 3.141592653589793, render = false)
         """)
         foreach(p -> println(io, "  ", p), parts)
+        println(io, "  # Shapes for animations, without mass")
+        foreach(p -> println(io, "  ", p), covers)
         println(io, "relations")
         for (i, j) in enumerate(JOINTS)
             println(io, "  initial $j.rev.phi = q0[$i]\n  initial $j.rev.w = 0.0")
         end
         println(io, "  connect(frame_base, base_turn.frame_a)\n  connect(base_turn.frame_b, base_link_inertia.frame_a)")
         foreach(l -> println(io, "  ", l), links)
+        foreach(l -> println(io, "  ", l), cover_links)
         println(io, "  # tool0 and the last wrist link share a frame\n  connect(wrist_3_link.frame_a, frame_tool)")
         for (i, j) in enumerate(JOINTS)
             println(io, "  connect(axis[$i], $j.axis)\n  connect(support[$i], $j.support)")

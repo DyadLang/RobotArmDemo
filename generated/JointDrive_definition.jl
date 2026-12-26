@@ -35,7 +35,7 @@ values for a wrist joint.
 | `J_rotor`         | Inertia of the rotor and wave generator, on the motor shaft                         | kg.m2  |   1.0e-4 |
 | `tau_coulomb`         | Coulomb friction, felt at the output                         | N.m  |   3.0 |
 | `d_viscous`         | Viscous friction, felt at the output                         | N.m.s/rad  |   1.5 |
-| `w_stick`         | Joint speed below which Coulomb friction fades out; a stuck joint creeps slower than this                         | rad/s  |   3.0e-4 |
+| `w_stick`         | Joint speed below which Coulomb friction fades out; a stuck joint creeps slower than this                         | rad/s  |   1.0e-5 |
 | `friction_scale`         | Scales both kinds of friction                         | --  |   1.0 |
 | `k_motor`         | Motor torque constant                         | N.m/A  |   0.1 |
 | `R_winding`         | Winding resistance                         | Ω  |   0.2 |
@@ -55,7 +55,7 @@ values for a wrist joint.
 | ------------ | ----------------------------------- | ------ |
 | `twist`         | Angle the gear winds up under load                         | rad  |
 """
-@component function JointDrive(; name = nothing, var"ratio"=Float64(100.0), var"tau_max"=Float64(150.0), var"stiffness"=Float64(25000.0), var"damping"=Float64(30.0), var"J_rotor"=0.0001, var"tau_coulomb"=Float64(3.0), var"d_viscous"=1.5, var"w_stick"=0.0003, var"friction_scale"=Float64(1.0), var"k_motor"=0.1, var"R_winding"=0.2, var"q0"=Float64(0.0), __overrides = Dict{String, Any}())
+@component function JointDrive(; name = nothing, var"ratio"=Float64(100.0), var"tau_max"=Float64(150.0), var"stiffness"=Float64(25000.0), var"damping"=Float64(30.0), var"J_rotor"=0.0001, var"tau_coulomb"=Float64(3.0), var"d_viscous"=1.5, var"w_stick"=0.00001, var"friction_scale"=Float64(1.0), var"k_motor"=0.1, var"R_winding"=0.2, var"q0"=Float64(0.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
