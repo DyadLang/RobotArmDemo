@@ -1,0 +1,210 @@
+"""
+Tracks a planned joint motion using only the motor encoders.
+
+Each joint gets a spring and damper around its set point, plus the torque that holds the arm's
+own weight. On top of that, `correction = 1` does two things that gain tuning can't:
+
+- it adds the weight of the payload it was told about to the holding torque;
+- it moves each motor ahead by the angle its gear is about to wind up, `torque / stiffness`,
+  so that the joint and not the motor ends up on the planned angle.
+
+With `correction = 0` the controller only holds up the bare arm. It has no memory, so the same
+component runs in continuous time, on a 1 kHz clock and as generated C.
+"""
+component ArmController@[input clk]
+  "Planned joint angles, rad"
+  q_ref = [RealInput@[clk]() for i in 1:6] {^q_ref}
+  "Planned joint speeds, rad/s"
+  qd_ref = [RealInput@[clk]() for i in 1:6] {^qd_ref}
+  "Payload the controller counts on, kg"
+  payload = RealInput@[clk]() {^payload}
+  "Motor angles divided by the gear ratio, rad"
+  q_motor = [RealInput@[clk]() for i in 1:6] {^q_motor}
+  "Motor speeds divided by the gear ratio, rad/s"
+  qd_motor = [RealInput@[clk]() for i in 1:6] {^qd_motor}
+  "Wanted joint torques, N.m"
+  tau_cmd = [RealOutput@[clk]() for i in 1:6] {^tau_cmd}
+  "Payload and gear-deflection correction: 1 is on, 0 is off"
+  parameter correction::Real = 1.0
+  "Set to 0 to leave out the gear part of the correction and keep the payload part"
+  parameter gear_correction::Real = 1.0
+  "Position gains, N.m/rad"
+  parameter Kp::Real[6] = [1.0e4, 1.0e4, 1.0e4, 1.0e3, 1.0e3, 1.0e3]
+  "Speed gains, N.m.s/rad"
+  parameter Kd::Real[6] = [250.0, 250.0, 250.0, 20.0, 20.0, 20.0]
+  "Gear stiffness the controller assumes, N.m/rad"
+  parameter stiffness::Real[6] = [25.0e3, 25.0e3, 25.0e3, 6.0e3, 6.0e3, 6.0e3]
+  "Distance from the tool flange to the payload's centre of mass"
+  parameter payload_offset::Length = 0.12
+  statics = UR5eStatics@[clk = clk](final payload_offset = payload_offset) {^statics}
+relations
+  for i in 1:6
+    statics.q[i] = q_ref[i]
+    tau_cmd[i] = Kp[i] * (q_ref[i] + correction * gear_correction * statics.tau[i] / stiffness[i] - q_motor[i]) + Kd[i] * (qd_ref[i] - qd_motor[i]) + statics.tau[i]
+  end
+  statics.payload = correction * payload
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/ArmController.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "q_ref": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 100,
+            "x2": 50,
+            "y2": 200,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 100,
+            "x2": 50,
+            "y2": 200,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "qd_ref": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 275,
+            "x2": 50,
+            "y2": 375,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 275,
+            "x2": 50,
+            "y2": 375,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "payload": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "q_motor": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 625,
+            "x2": 50,
+            "y2": 725,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 625,
+            "x2": 50,
+            "y2": 725,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "qd_motor": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 800,
+            "x2": 50,
+            "y2": 900,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 800,
+            "x2": 50,
+            "y2": 900,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "tau_cmd": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "statics": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 400,
+            "y1": 400,
+            "x2": 600,
+            "y2": 600,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end

@@ -1,0 +1,70 @@
+"""
+The part the arm carries: a solid box of uniform density, held at its centre.
+"""
+component Payload
+  "Centre of the box"
+  frame_a = Frame3D() {^frame_a}
+  "Mass of the box"
+  parameter m::Mass = 0.5
+  "Edge lengths of the box"
+  parameter size::Length[3] = [0.06, 0.06, 0.06]
+  "Color of the box in animations"
+  parameter color::Real[4] = [0.88, 0.48, 0.15, 1.0]
+  box = MultibodyComponents.URDFBodyBox(final m = m, final I_11 = m * (size[2]^2 + size[3]^2) / 12, final I_22 = m * (size[1]^2 + size[3]^2) / 12, final I_33 = m * (size[1]^2 + size[2]^2) / 12, length = size[1], width = size[2], height = size[3], color = color) {^box}
+relations
+  connect(frame_a, box.frame_a)
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/Payload.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "frame_a": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": -50,
+            "x2": 550,
+            "y2": 50,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": -50,
+            "x2": 550,
+            "y2": 50,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "box": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 400,
+            "y1": 400,
+            "x2": 600,
+            "y2": 600,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end

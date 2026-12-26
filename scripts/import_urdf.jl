@@ -1,4 +1,5 @@
-# Writes dyad/ur5e_arm.dyad from urdf/ur5e.urdf with MultibodyComponents' URDF importer.
+# Writes dyad/ur5e_arm.dyad and dyad/ur5e_statics.dyad from urdf/ur5e.urdf with
+# MultibodyComponents' URDF importer.
 #
 #   julia +dyad-3.6.0 --project=scripts scripts/import_urdf.jl
 #
@@ -10,7 +11,10 @@
 #   - it replaces the importer's fixed world with mounting frames at base and tool;
 #   - it draws each link with a few cylinders, because the importer doesn't read meshes
 #     and would draw all seven links as the same short cylinder.
-using MultibodyComponents, LightXML, Graphs, MetaGraphsNext, JuliaFormatter
+#
+# The second file is the controller's own picture of the arm: the gravity torque and the tool
+# position worked out from the joint angles, with the same numbers as the arm.
+using LinearAlgebra, MultibodyComponents, LightXML, Graphs, MetaGraphsNext, JuliaFormatter
 
 const ROOT = joinpath(@__DIR__, "..")
 const JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
@@ -59,12 +63,97 @@ function chain_only(urdf)
     return path
 end
 
+# Reads a number or a vector back from a line written by the importer.
+function value(line, name)
+    text = match(Regex("[(, ]$name = (\\[[^]]*\\]|[^,)]*)"), line)[1]
+    return text[1] == '[' ? parse.(Float64, split(text[2:end-1], ",")) : parse(Float64, text)
+end
+function rotation(n, a)
+    K = [0 -n[3] n[2]; n[3] 0 -n[1]; -n[2] n[1] 0] / norm(n)
+    return round.(I + sin(a) * K + (1 - cos(a)) * K^2; digits = 14)
+end
+dyad(M::AbstractMatrix) = "[" * join([dyad(M[i, :]) for i in axes(M, 1)], ", ") * "]"
+dyad(v::AbstractVector) = "[" * join(v .+ 0.0, ", ") * "]"
+
+function write_statics(parts; out = joinpath(ROOT, "dyad", "ur5e_statics.dyad"))
+    line(name) = parts[findfirst(startswith("$name ="), parts)]
+    links = line.(["shoulder_link", "upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link"])
+    joints = line.(JOINTS)
+    open(out, "w") do io
+        print(io, """
+        # Written by scripts/import_urdf.jl from urdf/ur5e.urdf. Change those, not this file.
+
+        \"\"\"
+        What the controller knows about the arm: the gravity torque on each joint, and where the
+        payload would be if the arm were rigid.
+
+        It works out where the links are from the joint angles `q`, then adds up the weight that
+        each joint carries. The payload counts as a point mass on the tool axis, `payload_offset`
+        in front of the flange. The base must be upright. It has no memory, so it runs in
+        continuous time or on any clock.
+        \"\"\"
+        component UR5eStatics@[input clk]
+          "Joint angles, rad"
+          q = [RealInput@[clk]() for i in 1:6] {^q}
+          "Payload mass, kg"
+          payload = RealInput@[clk]() {^payload}
+          "Torque each joint needs to hold the arm and payload still, N.m"
+          tau = [RealOutput@[clk]() for i in 1:6] {^tau}
+          "Position of the payload from the arm's base, m"
+          position = [RealOutput@[clk]() for i in 1:3] {^position}
+          "Distance from the tool flange to the payload's centre of mass"
+          parameter payload_offset::Length = 0.1
+          "Gravity"
+          parameter g::Acceleration = 9.80665
+        """)
+        for i in 1:6
+            println(io, "  variable R$i::Real[3, 3]\n  variable p$i::Real[3]\n  variable moment$i::Real[3]")
+        end
+        println(io, "relations\n  # Orientation and position of each link's frame, from the base outwards")
+        base = rotation([0, 0, 1], 3.141592653589793)
+        for i in 1:6
+            A = rotation(value(joints[i], "n"), value(joints[i], "angle")); r = value(joints[i], "r")
+            turn = "[[cos(q[$i]), -sin(q[$i]), 0.0], [sin(q[$i]), cos(q[$i]), 0.0], [0.0, 0.0, 1.0]]"
+            if i == 1
+                println(io, "  p1 = $(dyad(round.(base * r; digits = 14)))\n  R1 = $(dyad(round.(base * A; digits = 14))) * $turn")
+            else
+                println(io, "  p$i = p$(i-1) + R$(i-1) * $(dyad(r))\n  R$i = R$(i-1) * $(dyad(A)) * $turn")
+            end
+        end
+        println(io, "  position = p6 + R6 * [0.0, 0.0, payload_offset]")
+        println(io, "  # Mass times position of everything a joint carries, from the tool inwards")
+        println(io, "  moment6 = $(value(links[6], "m")) * (p6 + R6 * $(dyad(value(links[6], "r_cm")))) + payload * position")
+        for i in 5:-1:1
+            println(io, "  moment$i = moment$(i+1) + $(value(links[i], "m")) * (p$i + R$i * $(dyad(value(links[i], "r_cm"))))")
+        end
+        println(io, "  # The part of the weight's moment about each joint's own axis")
+        for i in 1:6
+            carried = "($(round(sum(value(links[j], "m") for j in i:6), digits = 6)) + payload)"
+            println(io, "  tau[$i] = g * (R$i[1, 3] * (moment$i[2] - $carried * p$i[2]) - R$i[2, 3] * (moment$i[1] - $carried * p$i[1]))")
+        end
+        print(io, """
+        metadata {
+          "Dyad": {"icons": {"default": "dyad://RobotArmDemo/UR5eStatics.svg"}, "labels": [{"label": "\$(instance)", "layer": "icon", "x": 500, "y": 1110, "rot": 0}]},
+          "_links": {
+            "q": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 250, "x2": 50, "y2": 350, "rot": 0}}}},
+            "payload": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 650, "x2": 50, "y2": 750, "rot": 0}}}},
+            "tau": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 250, "x2": 1050, "y2": 350, "rot": 0}}}},
+            "position": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 650, "x2": 1050, "y2": 750, "rot": 0}}}}
+          }
+        }
+        end
+        """)
+    end
+    return out
+end
+
 function import_arm(; urdf = joinpath(ROOT, "urdf", "ur5e.urdf"), out = joinpath(ROOT, "dyad", "ur5e_arm.dyad"))
     lines = strip.(split(urdf2dyad(chain_only(urdf)), '\n'))
     parts = filter(l -> occursin(" = MultibodyComponents.", l) && !startswith(l, "world"), lines)
     parts = map(parts) do l
         occursin("URDFRevolute", l) ? replace(l, r"\)$" => ", axisflange = true, render = false)") : l
     end
+    statics = write_statics(parts)
     covers, cover_links = String[], String[]
     for (link, shapes) in SHAPES
         i = findfirst(startswith("$link ="), parts)
@@ -124,7 +213,7 @@ function import_arm(; urdf = joinpath(ROOT, "urdf", "ur5e.urdf"), out = joinpath
         end
         """)
     end
-    return out
+    return (out, statics)
 end
 
-abspath(PROGRAM_FILE) == @__FILE__() && println("wrote ", import_arm())
+abspath(PROGRAM_FILE) == @__FILE__() && println("wrote ", join(import_arm(), " and "))

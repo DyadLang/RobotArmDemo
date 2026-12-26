@@ -19,9 +19,17 @@ const STIFFNESS = [25.0e3, 25.0e3, 25.0e3, 6.0e3, 6.0e3, 6.0e3]
 # and shares no code with the importer or the Dyad model.
 const REF = read_urdf(joinpath(@__DIR__, "..", "urdf", "ur5e.urdf"))
 
+# The pick-and-place move. The limit is from DyadDemos#62, set before the first run.
+const PLACE = [0.45, 0.25, 0.12]     # where the box belongs, from the arm's base, m
+const T_MEASURE = 2.7 + 0.5          # half a second after the last move ends
+const PLACEMENT_LIMIT = 2.0          # mm, with the 0.5 kg box
+
+# The reference arm with the payload added as a point mass on the tool.
+with_payload(arm, m) = [arm[1:end-1]; merge(arm[end], (body = (m = m, c = [0.0, 0.0, 0.12], I = zeros(3, 3)),))]
+
 # Runs everything by default. The groups are independent, so they can also be run
 # separately, for example `Pkg.test(test_args = ["move"])`.
-const GROUPS = isempty(ARGS) ? ["inertia", "move", "contact", "drive"] : ARGS
+const GROUPS = isempty(ARGS) ? ["inertia", "move", "contact", "drive", "controller"] : ARGS
 
 for group in GROUPS
     include("test_$group.jl")
