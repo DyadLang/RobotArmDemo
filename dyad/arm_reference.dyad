@@ -2,9 +2,9 @@
 The planned joint motion: a list of poses, visited in order with a smooth move to each.
 
 `waypoints` holds one pose per row, worked out once and offline by `scripts/plan_waypoints.jl`.
-The arm starts at the first pose. The move to pose `k` starts at `t_move[k]` and lasts
-`duration[k]`, with zero speed and acceleration at both ends; the first entry of each is not
-used. Moves must not overlap.
+The move to pose `k` starts at `t_move[k]` and lasts `duration[k]`, with zero speed and
+acceleration at both ends. The move to the first pose must be over before the simulation starts.
+Moves that overlap add up.
 
 It also tells the controller when it is carrying something: `payload` is `payload_told` from
 `t_grip` to `t_release`, and zero otherwise. It has no memory, only equations.
@@ -20,12 +20,12 @@ component ArmReference@[input clk]
   qd_ref = [RealOutput@[clk]() for i in 1:6] {^qd_ref}
   "Payload the controller should count on, kg"
   payload = RealOutput@[clk]() {^payload}
-  "One pose per row, rad"
-  parameter waypoints::Real[n_poses, 6]
+  "One pose per row, rad. The default lifts a box, carries it across and lowers it"
+  parameter waypoints::Real[n_poses, 6] = [[-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], [-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442], [0.24516891, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -1.32562742], [0.24516891, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -1.32562742]]
   "When the move to each pose starts"
-  parameter t_move::Real[n_poses]
+  parameter t_move::Real[n_poses] = [-1.0, 0.3, 0.9, 2.1]
   "How long the move to each pose takes"
-  parameter duration::Real[n_poses]
+  parameter duration::Real[n_poses] = [1.0, 0.6, 1.2, 0.6]
   "Payload mass the controller is told"
   parameter payload_told::Mass = 0.5
   "When the arm takes hold of the payload"
@@ -43,10 +43,7 @@ component ArmReference@[input clk]
   "Rate of `share`, 1/s"
   variable share_rate::Real[n_poses]
 relations
-  x[1] = 1.0
-  s[1] = 1.0
-  sd[1] = 0.0
-  for k in 2:n_poses
+  for k in 1:n_poses
     x[k] = max(0.0, min(1.0, (clock_time - t_move[k]) / duration[k]))
     s[k] = x[k]^3 * (10.0 - 15.0 * x[k] + 6.0 * x[k]^2)
     sd[k] = 30.0 * x[k]^2 * (1.0 - x[k])^2 / duration[k]

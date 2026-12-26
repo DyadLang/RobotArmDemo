@@ -11,6 +11,8 @@
         tool = tool_pose(REF, q) * [0, 0, 0.12, 1]
         @test sol(t, idxs = [m.controller.statics.position[i] for i in 1:3]) ≈ tool[1:3] atol = 1e-8
     end
+    # The arm starts on its plan
+    @test sol(0.0, idxs = angles(m.robot.arm)) ≈ sol(0.0, idxs = [m.controller.q_ref[i] for i in 1:6]) atol = 1e-9
     # The last waypoint puts the box exactly at the place position
     @test sol(T_MEASURE, idxs = [m.controller.statics.position[i] for i in 1:3]) ≈ PLACE atol = 1e-7
     # `error` is the distance of the real box from there

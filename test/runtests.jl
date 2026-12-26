@@ -1,5 +1,5 @@
 using RobotArmDemo
-using DyadInterface: symbolic_container
+using DyadInterface: TransientAnalysis, symbolic_container
 using LinearAlgebra
 using SciMLBase
 using Test

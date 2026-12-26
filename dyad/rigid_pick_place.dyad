@@ -9,12 +9,12 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
 """
 component RigidPickPlace
   world = MultibodyComponents.World(n = [0.0, 0.0, -1.0], render = false) {^world}
-  robot = DrivenArm(q0 = [-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], final friction_scale = fill(friction_scale, 6)) {^robot}
+  robot = DrivenArm(q0 = [-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], final friction_scale = friction_scale) {^robot}
   hold_box = MultibodyComponents.FixedTranslation(final r = [0.0, 0.0, payload_offset], radius = 0.01, color = [0.35, 0.37, 0.4, 1.0]) {^hold_box}
   box = Payload(final m = payload) {^box}
   now = BlockComponents.Sources.ContinuousClock() {^now}
-  reference = ArmReference(n_poses = 4, waypoints = [[-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], [-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442], [0.24516891, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -1.32562742], [0.24516891, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -1.32562742]], t_move = [0.0, 0.3, 0.9, 2.1], duration = [1.0, 0.6, 1.2, 0.6], final payload_told = payload_told) {^reference}
-  controller = ArmController(final payload_offset = payload_offset, final correction = correction, final gear_correction = gear_correction) {^controller}
+  reference = ArmReference(final t_move = [-1.0, 0.3 + late[1], 0.9 + late[2], 2.1 + late[3]], final payload_told = payload_told) {^reference}
+  controller = ArmController(final Kp = Kp, final Kd = Kd, final payload_offset = payload_offset, final correction = correction, final gear_correction = gear_correction) {^controller}
   "Real mass of the box"
   parameter payload::Mass = 0.5
   "Distance from the tool flange to the centre of the box"
@@ -25,8 +25,14 @@ component RigidPickPlace
   parameter correction::Real = 1.0
   "Set to 0 to leave out the gear part of the correction and keep the payload part"
   parameter gear_correction::Real = 1.0
-  "Scales the friction of every joint"
-  parameter friction_scale::Real = 1.0
+  "Position gains, N.m/rad"
+  parameter Kp::Real[6] = [1.0e4, 1.0e4, 1.0e4, 1.0e3, 1.0e3, 1.0e3]
+  "Speed gains, N.m.s/rad"
+  parameter Kd::Real[6] = [250.0, 250.0, 250.0, 20.0, 20.0, 20.0]
+  "Scales the friction of each joint"
+  parameter friction_scale::Real[6] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  "How much later than planned each move starts"
+  parameter late::Time[3] = [0.0, 0.0, 0.0]
   "Distance of the box from where it should be, mm"
   variable error::Real
   variable miss::Real[3]

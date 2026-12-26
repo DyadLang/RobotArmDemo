@@ -30,3 +30,26 @@ end
     # Told the wrong payload, it does worse than when told the right one
     @test corrected < wrong
 end
+
+# Where the box ends up without friction, worked out by hand from the URDF. The motor stops where
+# the position gain balances the weight the controller doesn't know about, and the joint is behind
+# it by the gear's twist.
+function resting_place(q_ref; payload, told)
+    known = gravity_torque(with_payload(REF, told), q_ref, G)
+    Kp = [1.0e4, 1.0e4, 1.0e4, 1.0e3, 1.0e3, 1.0e3]
+    q = q_ref
+    for _ in 1:20
+        weight = gravity_torque(with_payload(REF, payload), q, G)
+        q = q_ref + known ./ STIFFNESS - (weight - known) ./ Kp - weight ./ STIFFNESS
+    end
+    return (tool_pose(REF, q) * [0, 0, 0.12, 1])[1:3]
+end
+
+@testset "Placement without friction matches a hand calculation" begin
+    r = TransientAnalysis(; name = :no_friction, stop = 9.0, abstol = 1e-9, reltol = 1e-9,
+        model = RigidPickPlace(; name = :model, payload = 5.0, payload_told = 0.5, correction = 1.0, friction_scale = zeros(6)))
+    m = symbolic_container(r)
+    expected = 1000norm(resting_place(r.sol(9.0, idxs = [m.controller.q_ref[i] for i in 1:6]); payload = 5.0, told = 0.5) - PLACE)
+    println("  5 kg, corrected but told 0.5 kg, no friction: ", round(r.sol(9.0, idxs = m.error), digits = 4), " mm, by hand ", round(expected, digits = 4), " mm")
+    @test r.sol(9.0, idxs = m.error) ≈ expected atol = 1e-3
+end

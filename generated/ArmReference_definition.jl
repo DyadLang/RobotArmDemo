@@ -10,9 +10,9 @@
 The planned joint motion: a list of poses, visited in order with a smooth move to each.
 
 `waypoints` holds one pose per row, worked out once and offline by `scripts/plan_waypoints.jl`.
-The arm starts at the first pose. The move to pose `k` starts at `t_move[k]` and lasts
-`duration[k]`, with zero speed and acceleration at both ends; the first entry of each is not
-used. Moves must not overlap.
+The move to pose `k` starts at `t_move[k]` and lasts `duration[k]`, with zero speed and
+acceleration at both ends. The move to the first pose must be over before the simulation starts.
+Moves that overlap add up.
 
 It also tells the controller when it is carrying something: `payload` is `payload_told` from
 `t_grip` to `t_release`, and zero otherwise. It has no memory, only equations.
@@ -22,9 +22,9 @@ It also tells the controller when it is carrying something: `payload` is `payloa
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `n_poses`         | Number of poses                         | --  |   4 |
-| `waypoints`         | One pose per row, rad                         | --  |    |
-| `t_move`         | When the move to each pose starts                         | --  |    |
-| `duration`         | How long the move to each pose takes                         | --  |    |
+| `waypoints`         | One pose per row, rad. The default lifts a box, carries it across and lowers it                         | --  |   [-0.7690281...1.32562742] |
+| `t_move`         | When the move to each pose starts                         | --  |   [-1.0, 0.3, 0.9, 2.1] |
+| `duration`         | How long the move to each pose takes                         | --  |   [1.0, 0.6, 1.2, 0.6] |
 | `payload_told`         | Payload mass the controller is told                         | kg  |   0.5 |
 | `t_grip`         | When the arm takes hold of the payload                         | s  |   -1.0 |
 | `t_release`         | When the arm lets go of the payload                         | s  |   1.0e6 |
@@ -46,7 +46,7 @@ It also tells the controller when it is carrying something: `payload` is `payloa
 | `share`         | Share of each pose in the present one                         | --  |
 | `share_rate`         | Rate of `share`, 1/s                         | --  |
 """
-@component function ArmReference(; name = nothing, var"n_poses"=4, var"waypoints"=nothing, var"t_move"=nothing, var"duration"=nothing, var"payload_told"=0.5, var"t_grip"=-1.0, var"t_release"=Float64(1000000.0), __overrides = Dict{String, Any}())
+@component function ArmReference(; name = nothing, var"n_poses"=4, var"waypoints"=[-0.7690281 -1.36570912 2.02096995 -2.22605715 -1.57079633 -2.33982442; -0.7690281 -1.52926811 1.78058869 -1.8221169 -1.57079633 -2.33982442; 0.24516891 -1.52926811 1.78058869 -1.8221169 -1.57079633 -1.32562742; 0.24516891 -1.36570912 2.02096995 -2.22605715 -1.57079633 -1.32562742], var"t_move"=[-1.0, 0.3, 0.9, 2.1], var"duration"=[Float64(1.0), 0.6, 1.2, 0.6], var"payload_told"=0.5, var"t_grip"=-1.0, var"t_release"=Float64(1000000.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -87,7 +87,7 @@ It also tells the controller when it is carrying something: `payload` is `payloa
 
   ### Symbolic Parameters
   __local__waypoints = waypoints
-  append!(__params, @parameters (waypoints[1:n_poses, 1:6]::Real), [description = "One pose per row, rad"])
+  append!(__params, @parameters (waypoints[1:n_poses, 1:6]::Real), [description = "One pose per row, rad. The default lifts a box, carries it across and lowers it"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, waypoints, __local__waypoints)
   __local__t_move = t_move
   append!(__params, @parameters (t_move[1:n_poses]::Real), [description = "When the move to each pose starts"])
@@ -158,9 +158,6 @@ It also tells the controller when it is carrying something: `payload` is `payloa
   __assertions = []
 
   ### Equations
-  push!(__eqs, x[1] ~ 1.0)
-  push!(__eqs, s[1] ~ 1.0)
-  push!(__eqs, sd[1] ~ 0.0)
   push!(__eqs, share[n_poses] ~ s[n_poses])
   push!(__eqs, share_rate[n_poses] ~ sd[n_poses])
   push!(__eqs, q_ref ~ transpose(waypoints) * share)
@@ -168,7 +165,7 @@ It also tells the controller when it is carrying something: `payload` is `payloa
   push!(__eqs, payload ~ payload_told * ifelse(clock_time >= t_grip, 1.0, 0.0) * ifelse(clock_time < t_release, 1.0, 0.0))
 
   ### Control Structures
-  for k in 2:n_poses
+  for k in 1:n_poses
     push!(__eqs, x[k] ~ max(0.0, min(1.0, (clock_time - t_move[k]) / duration[k])))
     push!(__eqs, s[k] ~ x[k] ^ 3 * (10.0 - 15.0 * x[k] + 6.0 * x[k] ^ 2))
     push!(__eqs, sd[k] ~ 30.0 * x[k] ^ 2 * (1.0 - x[k]) ^ 2 / duration[k])

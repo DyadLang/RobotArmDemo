@@ -19,6 +19,9 @@ end
     @test SciMLBase.successful_retcode(r.sol)
     @test r.sol(20.0, idxs = m.load_turning.w) ≈ (4.5 - 3.0) / 1.5 rtol = 1e-3
     @test abs(r.sol(20.0, idxs = m.load_stuck.w)) < 1e-5
+    # Early on, the torque above friction speeds up the load and the rotor. Behind a 100:1 gear
+    # the rotor's 1e-4 kg.m^2 feels like 1 kg.m^2.
+    @test r.sol(0.05, idxs = m.load_turning.w) ≈ 0.05 * (4.5 - 3.0) / (1.0 + 100^2 * 1.0e-4) rtol = 1e-2
     @test r.sol(20.0, idxs = m.load_wrist.w) ≈ -(1.5 - 1.0) / 0.5 rtol = 1e-3
     println("  steady speed at 4.5 N.m: ", round(r.sol(20.0, idxs = m.load_turning.w), digits = 5),
             " rad/s; creep at 2.4 N.m: ", round(1e3r.sol(20.0, idxs = m.load_stuck.w), digits = 4), " mrad/s")

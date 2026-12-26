@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   RigidPickPlace(; name, payload, payload_offset, payload_told, correction, gear_correction, friction_scale, __overrides)
+   RigidPickPlace(; name, payload, payload_offset, payload_told, correction, gear_correction, Kp, Kd, friction_scale, late, __overrides)
 
 The arm carries a box from a pick position to a place position and holds it there. The box is
 fixed to the tool from the start.
@@ -24,7 +24,10 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
 | `payload_told`         | Mass of the box that the controller is told                         | kg  |   0.5 |
 | `correction`         | Payload and gear-deflection correction: 1 is on, 0 is off                         | --  |   1.0 |
 | `gear_correction`         | Set to 0 to leave out the gear part of the correction and keep the payload part                         | --  |   1.0 |
-| `friction_scale`         | Scales the friction of every joint                         | --  |   1.0 |
+| `Kp`         | Position gains, N.m/rad                         | --  |   [1.0e4, 1.0...0e3, 1.0e3] |
+| `Kd`         | Speed gains, N.m.s/rad                         | --  |   [250.0, 250...20.0, 20.0] |
+| `friction_scale`         | Scales the friction of each joint                         | --  |   [1.0, 1.0, ..., 1.0, 1.0] |
+| `late`         | How much later than planned each move starts                         | s  |   [0.0, 0.0, 0.0] |
 
 ## Variables
 
@@ -33,7 +36,7 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
 | `error`         | Distance of the box from where it should be, mm                         | --  |
 | `miss`         |                          | --  |
 """
-@component function RigidPickPlace(; name = nothing, var"payload"=0.5, var"payload_offset"=0.12, var"payload_told"=0.5, var"correction"=Float64(1.0), var"gear_correction"=Float64(1.0), var"friction_scale"=Float64(1.0), __overrides = Dict{String, Any}())
+@component function RigidPickPlace(; name = nothing, var"payload"=0.5, var"payload_offset"=0.12, var"payload_told"=0.5, var"correction"=Float64(1.0), var"gear_correction"=Float64(1.0), var"Kp"=[Float64(10000.0), Float64(10000.0), Float64(10000.0), Float64(1000.0), Float64(1000.0), Float64(1000.0)], var"Kd"=[Float64(250.0), Float64(250.0), Float64(250.0), Float64(20.0), Float64(20.0), Float64(20.0)], var"friction_scale"=[Float64(1.0), Float64(1.0), Float64(1.0), Float64(1.0), Float64(1.0), Float64(1.0)], var"late"=[Float64(0.0), Float64(0.0), Float64(0.0)], __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -57,7 +60,10 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   haskey(__overrides, "payload_told") && (payload_told = pop!(__overrides, "payload_told"))
   haskey(__overrides, "correction") && (correction = pop!(__overrides, "correction"))
   haskey(__overrides, "gear_correction") && (gear_correction = pop!(__overrides, "gear_correction"))
+  haskey(__overrides, "Kp") && (Kp = pop!(__overrides, "Kp"))
+  haskey(__overrides, "Kd") && (Kd = pop!(__overrides, "Kd"))
   haskey(__overrides, "friction_scale") && (friction_scale = pop!(__overrides, "friction_scale"))
+  haskey(__overrides, "late") && (late = pop!(__overrides, "late"))
 
   ### Structural Parameters (functions)
 
@@ -87,9 +93,18 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   __local__gear_correction = gear_correction
   append!(__params, @parameters (gear_correction::Real), [description = "Set to 0 to leave out the gear part of the correction and keep the payload part"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, gear_correction, __local__gear_correction)
+  __local__Kp = Kp
+  append!(__params, @parameters (Kp[1:6]::Real), [description = "Position gains, N.m/rad"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, Kp, __local__Kp)
+  __local__Kd = Kd
+  append!(__params, @parameters (Kd[1:6]::Real), [description = "Speed gains, N.m.s/rad"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, Kd, __local__Kd)
   __local__friction_scale = friction_scale
-  append!(__params, @parameters (friction_scale::Real), [description = "Scales the friction of every joint"])
+  append!(__params, @parameters (friction_scale[1:6]::Real), [description = "Scales the friction of each joint"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, friction_scale, __local__friction_scale)
+  __local__late = late
+  append!(__params, @parameters (late[1:3]::Real), [description = "How much later than planned each move starts"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, late, __local__late)
 
   ### Final Parameters (assignments)
 
@@ -116,8 +131,8 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   push!(__systems, @named world = MultibodyComponents.World(; n=[Float64(0.0), Float64(0.0), -1.0], render=false, __symbol_overrides(__sub_world_overrides)...))
   # Subcomponent robot of type RobotArmDemo.DrivenArm
   __sub_robot_overrides = __pop_subcomponent_overrides!(__overrides, "robot")
-  push!(__systems, @named robot = RobotArmDemo.DrivenArm(; q0=[-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], friction_scale=fill(friction_scale, 6), __overrides = __sub_robot_overrides))
-  __dyad_bind_final!(__bindings, robot, Symbol[], :friction_scale, fill(friction_scale, 6))
+  push!(__systems, @named robot = RobotArmDemo.DrivenArm(; q0=[-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], friction_scale=friction_scale, __overrides = __sub_robot_overrides))
+  __dyad_bind_final!(__bindings, robot, Symbol[], :friction_scale, friction_scale)
   # Subcomponent hold_box of type MultibodyComponents.FixedTranslation
   __sub_hold_box_overrides = __pop_subcomponent_overrides!(__overrides, "hold_box")
   push!(__systems, @named hold_box = MultibodyComponents.FixedTranslation(; r=[Float64(0.0), Float64(0.0), payload_offset], radius=0.01, color=[0.35, 0.37, 0.4, Float64(1.0)], __overrides = __sub_hold_box_overrides))
@@ -131,11 +146,14 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   push!(__systems, @named now = BlockComponents.Sources.ContinuousClock(; __overrides = __sub_now_overrides))
   # Subcomponent reference of type RobotArmDemo.ArmReference
   __sub_reference_overrides = __pop_subcomponent_overrides!(__overrides, "reference")
-  push!(__systems, @named reference = RobotArmDemo.ArmReference(; n_poses=4, waypoints=[-0.7690281 -1.36570912 2.02096995 -2.22605715 -1.57079633 -2.33982442; -0.7690281 -1.52926811 1.78058869 -1.8221169 -1.57079633 -2.33982442; 0.24516891 -1.52926811 1.78058869 -1.8221169 -1.57079633 -1.32562742; 0.24516891 -1.36570912 2.02096995 -2.22605715 -1.57079633 -1.32562742], t_move=[Float64(0.0), 0.3, 0.9, 2.1], duration=[Float64(1.0), 0.6, 1.2, 0.6], payload_told=payload_told, __overrides = __sub_reference_overrides))
+  push!(__systems, @named reference = RobotArmDemo.ArmReference(; t_move=[-1.0, 0.3 + late[1], 0.9 + late[2], 2.1 + late[3]], payload_told=payload_told, __overrides = __sub_reference_overrides))
+  __dyad_bind_final!(__bindings, reference, Symbol[], :t_move, [-1.0, 0.3 + late[1], 0.9 + late[2], 2.1 + late[3]])
   __dyad_bind_final!(__bindings, reference, Symbol[], :payload_told, payload_told)
   # Subcomponent controller of type RobotArmDemo.ArmController
   __sub_controller_overrides = __pop_subcomponent_overrides!(__overrides, "controller")
-  push!(__systems, @named controller = RobotArmDemo.ArmController(; payload_offset=payload_offset, correction=correction, gear_correction=gear_correction, __overrides = __sub_controller_overrides))
+  push!(__systems, @named controller = RobotArmDemo.ArmController(; Kp=Kp, Kd=Kd, payload_offset=payload_offset, correction=correction, gear_correction=gear_correction, __overrides = __sub_controller_overrides))
+  __dyad_bind_final!(__bindings, controller, Symbol[], :Kp, Kp)
+  __dyad_bind_final!(__bindings, controller, Symbol[], :Kd, Kd)
   __dyad_bind_final!(__bindings, controller, Symbol[], :payload_offset, payload_offset)
   __dyad_bind_final!(__bindings, controller, Symbol[], :correction, correction)
   __dyad_bind_final!(__bindings, controller, Symbol[], :gear_correction, gear_correction)
