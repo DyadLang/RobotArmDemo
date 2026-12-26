@@ -7,8 +7,7 @@ The arm starts at the first pose. The move to pose `k` starts at `t_move[k]` and
 used. Moves must not overlap.
 
 It also tells the controller when it is carrying something: `payload` is `payload_told` from
-`t_grip` to `t_release`, and zero otherwise. It has no memory, so it runs in continuous time or
-on any clock.
+`t_grip` to `t_release`, and zero otherwise. It has no memory, only equations.
 """
 component ArmReference@[input clk]
   "Number of poses"

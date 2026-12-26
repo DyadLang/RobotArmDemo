@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   RigidPickPlace(; name, payload, payload_told, correction, gear_correction, friction_scale, __overrides)
+   RigidPickPlace(; name, payload, payload_offset, payload_told, correction, gear_correction, friction_scale, __overrides)
 
 The arm carries a box from a pick position to a place position and holds it there. The box is
 fixed to the tool from the start.
@@ -20,6 +20,7 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
 | `payload`         | Real mass of the box                         | kg  |   0.5 |
+| `payload_offset`         | Distance from the tool flange to the centre of the box                         | m  |   0.12 |
 | `payload_told`         | Mass of the box that the controller is told                         | kg  |   0.5 |
 | `correction`         | Payload and gear-deflection correction: 1 is on, 0 is off                         | --  |   1.0 |
 | `gear_correction`         | Set to 0 to leave out the gear part of the correction and keep the payload part                         | --  |   1.0 |
@@ -32,7 +33,7 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
 | `error`         | Distance of the box from where it should be, mm                         | --  |
 | `miss`         |                          | --  |
 """
-@component function RigidPickPlace(; name = nothing, var"payload"=0.5, var"payload_told"=0.5, var"correction"=Float64(1.0), var"gear_correction"=Float64(1.0), var"friction_scale"=Float64(1.0), __overrides = Dict{String, Any}())
+@component function RigidPickPlace(; name = nothing, var"payload"=0.5, var"payload_offset"=0.12, var"payload_told"=0.5, var"correction"=Float64(1.0), var"gear_correction"=Float64(1.0), var"friction_scale"=Float64(1.0), __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -52,6 +53,7 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
 
   ### Keyword argument overrides
   haskey(__overrides, "payload") && (payload = pop!(__overrides, "payload"))
+  haskey(__overrides, "payload_offset") && (payload_offset = pop!(__overrides, "payload_offset"))
   haskey(__overrides, "payload_told") && (payload_told = pop!(__overrides, "payload_told"))
   haskey(__overrides, "correction") && (correction = pop!(__overrides, "correction"))
   haskey(__overrides, "gear_correction") && (gear_correction = pop!(__overrides, "gear_correction"))
@@ -73,6 +75,9 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   __local__payload = payload
   append!(__params, @parameters (payload::Real), [description = "Real mass of the box", bounds = (0, Inf)])
   __dyad_seed_parameter!(__initial_conditions, __bindings, payload, __local__payload)
+  __local__payload_offset = payload_offset
+  append!(__params, @parameters (payload_offset::Real), [description = "Distance from the tool flange to the centre of the box"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, payload_offset, __local__payload_offset)
   __local__payload_told = payload_told
   append!(__params, @parameters (payload_told::Real), [description = "Mass of the box that the controller is told", bounds = (0, Inf)])
   __dyad_seed_parameter!(__initial_conditions, __bindings, payload_told, __local__payload_told)
@@ -115,7 +120,8 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   __dyad_bind_final!(__bindings, robot, Symbol[], :friction_scale, fill(friction_scale, 6))
   # Subcomponent hold_box of type MultibodyComponents.FixedTranslation
   __sub_hold_box_overrides = __pop_subcomponent_overrides!(__overrides, "hold_box")
-  push!(__systems, @named hold_box = MultibodyComponents.FixedTranslation(; r=[Float64(0.0), Float64(0.0), 0.12], radius=0.01, color=[0.35, 0.37, 0.4, Float64(1.0)], __overrides = __sub_hold_box_overrides))
+  push!(__systems, @named hold_box = MultibodyComponents.FixedTranslation(; r=[Float64(0.0), Float64(0.0), payload_offset], radius=0.01, color=[0.35, 0.37, 0.4, Float64(1.0)], __overrides = __sub_hold_box_overrides))
+  __dyad_bind_final!(__bindings, hold_box, Symbol[], :r, [Float64(0.0), Float64(0.0), payload_offset])
   # Subcomponent box of type RobotArmDemo.Payload
   __sub_box_overrides = __pop_subcomponent_overrides!(__overrides, "box")
   push!(__systems, @named box = RobotArmDemo.Payload(; m=payload, __overrides = __sub_box_overrides))
@@ -129,7 +135,8 @@ placement error at the place position, [0.45, 0.25, 0.12] m from the arm's base.
   __dyad_bind_final!(__bindings, reference, Symbol[], :payload_told, payload_told)
   # Subcomponent controller of type RobotArmDemo.ArmController
   __sub_controller_overrides = __pop_subcomponent_overrides!(__overrides, "controller")
-  push!(__systems, @named controller = RobotArmDemo.ArmController(; correction=correction, gear_correction=gear_correction, __overrides = __sub_controller_overrides))
+  push!(__systems, @named controller = RobotArmDemo.ArmController(; payload_offset=payload_offset, correction=correction, gear_correction=gear_correction, __overrides = __sub_controller_overrides))
+  __dyad_bind_final!(__bindings, controller, Symbol[], :payload_offset, payload_offset)
   __dyad_bind_final!(__bindings, controller, Symbol[], :correction, correction)
   __dyad_bind_final!(__bindings, controller, Symbol[], :gear_correction, gear_correction)
 

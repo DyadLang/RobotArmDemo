@@ -89,8 +89,7 @@ function write_statics(parts; out = joinpath(ROOT, "dyad", "ur5e_statics.dyad"))
 
         It works out where the links are from the joint angles `q`, then adds up the weight that
         each joint carries. The payload counts as a point mass on the tool axis, `payload_offset`
-        in front of the flange. The base must be upright. It has no memory, so it runs in
-        continuous time or on any clock.
+        in front of the flange. The base must be upright. It has no memory, only equations.
         \"\"\"
         component UR5eStatics@[input clk]
           "Joint angles, rad"
@@ -102,7 +101,7 @@ function write_statics(parts; out = joinpath(ROOT, "dyad", "ur5e_statics.dyad"))
           "Position of the payload from the arm's base, m"
           position = [RealOutput@[clk]() for i in 1:3] {^position}
           "Distance from the tool flange to the payload's centre of mass"
-          parameter payload_offset::Length = 0.1
+          parameter payload_offset::Length = 0.12
           "Gravity"
           parameter g::Acceleration = 9.80665
         """)
@@ -135,10 +134,10 @@ function write_statics(parts; out = joinpath(ROOT, "dyad", "ur5e_statics.dyad"))
         metadata {
           "Dyad": {"icons": {"default": "dyad://RobotArmDemo/UR5eStatics.svg"}, "labels": [{"label": "\$(instance)", "layer": "icon", "x": 500, "y": 1110, "rot": 0}]},
           "_links": {
-            "q": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 250, "x2": 50, "y2": 350, "rot": 0}}}},
-            "payload": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 650, "x2": 50, "y2": 750, "rot": 0}}}},
-            "tau": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 250, "x2": 1050, "y2": 350, "rot": 0}}}},
-            "position": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 650, "x2": 1050, "y2": 750, "rot": 0}}}}
+            "q": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 250, "x2": 50, "y2": 350, "rot": 0}, "diagram": {"iconName": "default", "x1": -50, "y1": 250, "x2": 50, "y2": 350, "rot": 0}}}},
+            "payload": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": -50, "y1": 650, "x2": 50, "y2": 750, "rot": 0}, "diagram": {"iconName": "default", "x1": -50, "y1": 650, "x2": 50, "y2": 750, "rot": 0}}}},
+            "tau": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 250, "x2": 1050, "y2": 350, "rot": 0}, "diagram": {"iconName": "default", "x1": 950, "y1": 250, "x2": 1050, "y2": 350, "rot": 0}}}},
+            "position": {"Dyad": {"placement": {"icon": {"iconName": "default", "x1": 950, "y1": 650, "x2": 1050, "y2": 750, "rot": 0}, "diagram": {"iconName": "default", "x1": 950, "y1": 650, "x2": 1050, "y2": 750, "rot": 0}}}}
           }
         }
         end

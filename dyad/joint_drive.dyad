@@ -435,4 +435,20 @@ The drive of one of the three wrist joints: `JointDrive` with a smaller motor an
 component WristDrive
   extends JointDrive(tau_max = 28.0, stiffness = 6.0e3, damping = 3.0, J_rotor = 1.0e-5, tau_coulomb = 1.0, d_viscous = 0.5, k_motor = 0.05, R_winding = 0.6)
 relations
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/JointDrive.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  }
+}
 end

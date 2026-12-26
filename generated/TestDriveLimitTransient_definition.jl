@@ -184,7 +184,8 @@ export TestDriveLimitTransient__System
   var"maxiters"::Int = 0
   # Solve the model's linear algebraic loops inline during compilation. Turn this off if compilation fails because the equations have a cycle.
   var"inline_linear_sccs"::Bool = true
-  # Drives of both sizes asked for 400 N.m against a locked joint. Each should stop at its own limit.
+  # Drives of both sizes asked for 400 N.m against a locked joint, and one for -400 N.m. Each should
+  # stop at its own limit.
   var"model"::Union{Nothing, System} = RobotArmDemo.TestDriveLimit(; name=:TestDriveLimit)
   __system::System = TestDriveLimitTransient__System(; name, var"alg"=var"alg", var"start"=var"start", var"stop"=var"stop", var"abstol"=var"abstol", var"reltol"=var"reltol", var"saveat"=var"saveat", var"dtmax"=var"dtmax", var"dt"=var"dt", var"tstops"=var"tstops", var"automatic_discontinuity_detection"=var"automatic_discontinuity_detection", var"optimize"=var"optimize", var"progress"=var"progress", var"respecialize"=var"respecialize", var"specialization"=var"specialization", var"verbose"=var"verbose", var"log_file"=var"log_file", var"maxiters"=var"maxiters", var"inline_linear_sccs"=var"inline_linear_sccs")
 end

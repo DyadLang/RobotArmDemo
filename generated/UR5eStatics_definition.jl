@@ -12,14 +12,13 @@ payload would be if the arm were rigid.
 
 It works out where the links are from the joint angles `q`, then adds up the weight that
 each joint carries. The payload counts as a point mass on the tool axis, `payload_offset`
-in front of the flange. The base must be upright. It has no memory, so it runs in
-continuous time or on any clock.
+in front of the flange. The base must be upright. It has no memory, only equations.
 
 ## Parameters:
 
 | Name         | Description                         | Units  |   Default value |
 | ------------ | ----------------------------------- | ------ | --------------- |
-| `payload_offset`         | Distance from the tool flange to the payload's centre of mass                         | m  |   0.1 |
+| `payload_offset`         | Distance from the tool flange to the payload's centre of mass                         | m  |   0.12 |
 | `g`         | Gravity                         | m/s2  |   9.80665 |
 
 ## Connectors
@@ -52,7 +51,7 @@ continuous time or on any clock.
 | `p6`         |                          | --  |
 | `moment6`         |                          | --  |
 """
-@component function UR5eStatics(; name = nothing, var"payload_offset"=0.1, var"g"=9.80665, __overrides = Dict{String, Any}())
+@component function UR5eStatics(; name = nothing, var"payload_offset"=0.12, var"g"=9.80665, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:

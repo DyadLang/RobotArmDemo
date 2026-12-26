@@ -11,8 +11,9 @@ from its published URDF.
 Built with [Dyad](https://help.juliahub.com/dyad).
 
 **With 5 kg on the tool, the arm puts the part down 5.4 mm from where it belongs. A small
-correction in the controller brings that to 0.3 mm.** The motor encoders can't see this error,
-because it comes from the gears winding up behind them.
+correction in the controller brings that to 0.3 mm.** About 2 mm of the error is the gears winding
+up, which the motor encoders can't see. The rest is payload weight the controller didn't know
+about.
 
 > **Status: first milestone.** The arm has real joint drives and places a box that is fixed to
 > its tool. The full demo is planned in
@@ -62,7 +63,10 @@ remove at least half of the error with 5 kg. It removes 94 %.
 
 "Off" means the controller holds up the arm's own weight but doesn't know about the payload or
 the gears. The correction only works if it is told the right payload: with the wrong one it
-removes a quarter of the error.
+removes a quarter of the error. The 0.3 mm that is left is friction: without it, the corrected
+error is below 0.01 mm.
+
+![Distance of the box from its planned position during the move, for the 5 kg payload](./assets/placement_error.png)
 
 ## The model
 
@@ -106,6 +110,12 @@ motor ahead by `T / K`.
 | Gear stiffness | 25 kN·m/rad | 6 kN·m/rad | gear catalogue, below |
 | Coulomb friction, at the joint | 3 N·m | 1 N·m | assumed |
 | Viscous friction, at the joint | 1.5 N·m·s/rad | 0.5 N·m·s/rad | assumed |
+| Gear damping | 30 N·m·s/rad | 3 N·m·s/rad | assumed |
+| Rotor inertia | 1e-4 kg·m² | 1e-5 kg·m² | assumed |
+
+The motor's current is taken as ideal, so its winding and back-EMF don't affect the motion, and
+there is no voltage or speed limit. The largest speed in the move is 1.6 rad/s, about half of the
+URDF's limit.
 
 The stiffness was checked against Table 043-1 of the [Harmonic Drive CSG/CSF
 catalogue](https://www.electromate.com/media/assets/catalog-library/pdfs/harmonic-drive/harmonic_csf_csg_catalog.pdf).
@@ -119,7 +129,7 @@ gets stiffer as it is loaded; the model uses one value.
 The six-drive arm is stiff, so the analyses keep Dyad's default choice of an implicit solver,
 which picks Rodas5P. A 3.5 s pick-and-place move takes about 2 s to solve at a tolerance of
 1e-8, on one core of a Neoverse-N1 server, after compiling. The two drive tests that aren't
-stiff use `ODEAlg.Auto()`, which is five times faster there at the same accuracy.
+stiff use `ODEAlg.Auto()`, which takes about half the steps there at the same accuracy.
 
 Gravity must point along the arm's −z axis: use `World(n = [0, 0, -1])`. The library default is
 −y, which would mount the arm sideways.
@@ -140,7 +150,8 @@ base and tool, and writes the controller's `UR5eStatics` from the same numbers. 
 imported; the links are drawn as cylinders of roughly the right size.
 
 The poses in `RigidPickPlace` were worked out once with `scripts/plan_waypoints.jl`, which
-solves for the joint angles that put the box at each position with the tool pointing down.
+solves for the joint angles that put the box at each position with the tool pointing down. The
+two pictures on this page come from `scripts/figures/make_figures.jl`.
 
 ## How it was checked
 
@@ -172,5 +183,5 @@ pick-and-place arm at rest that moves the box by about 0.005 mm per second.
 The UR5e description is from
 [Universal Robots](https://github.com/UniversalRobots/Universal_Robots_ROS2_Description) under
 the BSD-3-Clause licence. See [`urdf/README.md`](./urdf/README.md) for the exact version and
-[`urdf/LICENSE`](./urdf/LICENSE) for the licence. Controller gains, friction and contact
-parameters are choices made for this demo, not measured values. Universal Robots is not involved in this demo.
+[`urdf/LICENSE`](./urdf/LICENSE) for the licence. Controller gains, the drive values marked
+"assumed" and the contact parameters are choices made for this demo, not measured values. Universal Robots is not involved in this demo.

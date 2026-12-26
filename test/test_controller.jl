@@ -2,6 +2,8 @@
     r = RobotArmDemo.Place5kgCorrected(stop = 7.0)
     sol, m = r.sol, symbolic_container(r)
     @test SciMLBase.successful_retcode(sol)
+    # The error is measured half a second after the last move ends
+    @test sol.ps[m.reference.t_move[4]] + sol.ps[m.reference.duration[4]] + 0.5 ≈ T_MEASURE
     # Its holding torque and tool position match the independent calculation from the URDF
     for t in (0.0, 0.6, 1.5, 2.4, 3.2)
         q = sol(t, idxs = [m.controller.q_ref[i] for i in 1:6])

@@ -16,8 +16,8 @@ own weight. On top of that, `correction = 1` does two things that gain tuning ca
 - it moves each motor ahead by the angle its gear is about to wind up, `torque / stiffness`,
   so that the joint and not the motor ends up on the planned angle.
 
-With `correction = 0` the controller only holds up the bare arm. It has no memory, so the same
-component runs in continuous time, on a 1 kHz clock and as generated C.
+With `correction = 0` the controller only holds up the bare arm. It has no memory, only
+equations.
 
 ## Parameters:
 

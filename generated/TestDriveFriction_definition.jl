@@ -7,9 +7,9 @@
 @doc Markdown.doc"""
    TestDriveFriction(; name, __overrides)
 
-Two drives turning a free load. One is pushed with 4.5 N.m, above its 3 N.m of Coulomb
-friction, and should settle where viscous friction takes the rest. The other gets 2.4 N.m and
-should stay put.
+Drives turning free loads. A large one is pushed with 4.5 N.m, above its 3 N.m of Coulomb
+friction, and should settle where viscous friction takes the rest. Another gets 2.4 N.m and
+should stay put. A wrist drive is pushed backwards with 1.5 N.m, above its 1 N.m.
 """
 @component function TestDriveFriction(; name = nothing, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
@@ -61,18 +61,27 @@ should stay put.
   # Subcomponent below of type BlockComponents.Sources.Constant
   __sub_below_overrides = __pop_subcomponent_overrides!(__overrides, "below")
   push!(__systems, @named below = BlockComponents.Sources.Constant(; k=2.4, __overrides = __sub_below_overrides))
+  # Subcomponent backwards of type BlockComponents.Sources.Constant
+  __sub_backwards_overrides = __pop_subcomponent_overrides!(__overrides, "backwards")
+  push!(__systems, @named backwards = BlockComponents.Sources.Constant(; k=-1.5, __overrides = __sub_backwards_overrides))
   # Subcomponent turning of type RobotArmDemo.JointDrive
   __sub_turning_overrides = __pop_subcomponent_overrides!(__overrides, "turning")
   push!(__systems, @named turning = RobotArmDemo.JointDrive(; __overrides = __sub_turning_overrides))
   # Subcomponent stuck of type RobotArmDemo.JointDrive
   __sub_stuck_overrides = __pop_subcomponent_overrides!(__overrides, "stuck")
   push!(__systems, @named stuck = RobotArmDemo.JointDrive(; __overrides = __sub_stuck_overrides))
+  # Subcomponent wrist of type RobotArmDemo.WristDrive
+  __sub_wrist_overrides = __pop_subcomponent_overrides!(__overrides, "wrist")
+  push!(__systems, @named wrist = RobotArmDemo.WristDrive(; __overrides = __sub_wrist_overrides))
   # Subcomponent load_turning of type RotationalComponents.Components.Inertia
   __sub_load_turning_overrides = __pop_subcomponent_overrides!(__overrides, "load_turning")
   push!(__systems, @named load_turning = RotationalComponents.Components.Inertia(; J=Float64(1.0), __overrides = __sub_load_turning_overrides))
   # Subcomponent load_stuck of type RotationalComponents.Components.Inertia
   __sub_load_stuck_overrides = __pop_subcomponent_overrides!(__overrides, "load_stuck")
   push!(__systems, @named load_stuck = RotationalComponents.Components.Inertia(; J=Float64(1.0), __overrides = __sub_load_stuck_overrides))
+  # Subcomponent load_wrist of type RotationalComponents.Components.Inertia
+  __sub_load_wrist_overrides = __pop_subcomponent_overrides!(__overrides, "load_wrist")
+  push!(__systems, @named load_wrist = RotationalComponents.Components.Inertia(; J=Float64(1.0), __overrides = __sub_load_wrist_overrides))
   # Subcomponent housing of type RotationalComponents.Components.Fixed
   __sub_housing_overrides = __pop_subcomponent_overrides!(__overrides, "housing")
   push!(__systems, @named housing = RotationalComponents.Components.Fixed(; __overrides = __sub_housing_overrides))
@@ -87,6 +96,8 @@ should stay put.
   push!(__initialization_eqs, load_turning.w ~ 0.0)
   push!(__initialization_eqs, load_stuck.phi ~ 0.0)
   push!(__initialization_eqs, load_stuck.w ~ 0.0)
+  push!(__initialization_eqs, load_wrist.phi ~ 0.0)
+  push!(__initialization_eqs, load_wrist.w ~ 0.0)
 
   ### Assertions
   __assertions = []
@@ -96,7 +107,9 @@ should stay put.
   push!(__eqs, connect(below.y, stuck.tau_cmd))
   push!(__eqs, connect(turning.axis, load_turning.spline_a))
   push!(__eqs, connect(stuck.axis, load_stuck.spline_a))
-  push!(__eqs, connect(housing.spline, turning.support, stuck.support))
+  push!(__eqs, connect(backwards.y, wrist.tau_cmd))
+  push!(__eqs, connect(wrist.axis, load_wrist.spline_a))
+  push!(__eqs, connect(housing.spline, turning.support, stuck.support, wrist.support))
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)

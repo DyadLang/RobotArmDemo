@@ -7,7 +7,8 @@
 @doc Markdown.doc"""
    TestDriveLimit(; name, __overrides)
 
-Drives of both sizes asked for 400 N.m against a locked joint. Each should stop at its own limit.
+Drives of both sizes asked for 400 N.m against a locked joint, and one for -400 N.m. Each should
+stop at its own limit.
 """
 @component function TestDriveLimit(; name = nothing, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
@@ -56,6 +57,12 @@ Drives of both sizes asked for 400 N.m against a locked joint. Each should stop 
   # Subcomponent torque of type BlockComponents.Sources.Constant
   __sub_torque_overrides = __pop_subcomponent_overrides!(__overrides, "torque")
   push!(__systems, @named torque = BlockComponents.Sources.Constant(; k=Float64(400.0), __overrides = __sub_torque_overrides))
+  # Subcomponent backwards of type BlockComponents.Sources.Constant
+  __sub_backwards_overrides = __pop_subcomponent_overrides!(__overrides, "backwards")
+  push!(__systems, @named backwards = BlockComponents.Sources.Constant(; k=-400.0, __overrides = __sub_backwards_overrides))
+  # Subcomponent large_backwards of type RobotArmDemo.JointDrive
+  __sub_large_backwards_overrides = __pop_subcomponent_overrides!(__overrides, "large_backwards")
+  push!(__systems, @named large_backwards = RobotArmDemo.JointDrive(; friction_scale=Float64(0.0), __overrides = __sub_large_backwards_overrides))
   # Subcomponent large of type RobotArmDemo.JointDrive
   __sub_large_overrides = __pop_subcomponent_overrides!(__overrides, "large")
   push!(__systems, @named large = RobotArmDemo.JointDrive(; friction_scale=Float64(0.0), __overrides = __sub_large_overrides))
@@ -78,7 +85,8 @@ Drives of both sizes asked for 400 N.m against a locked joint. Each should stop 
 
   ### Equations
   push!(__eqs, connect(torque.y, large.tau_cmd, wrist.tau_cmd))
-  push!(__eqs, connect(lock.spline, large.axis, large.support, wrist.axis, wrist.support))
+  push!(__eqs, connect(backwards.y, large_backwards.tau_cmd))
+  push!(__eqs, connect(lock.spline, large_backwards.axis, large_backwards.support, large.axis, large.support, wrist.axis, wrist.support))
 
   # Return completely constructed System
   return System(__eqs, ModelingToolkit.t_nounits, __vars, __params; systems=__systems, initial_conditions=__initial_conditions, guesses=__guesses, name, initialization_eqs=__initialization_eqs, bindings=__bindings, assertions=__assertions)
