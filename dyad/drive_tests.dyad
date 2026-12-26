@@ -13,7 +13,7 @@ relations
 end
 
 analysis TestDriveTwistTransient
-  extends TransientAnalysis(stop = 2.0, abstol = 1e-9, reltol = 1e-9)
+  extends TransientAnalysis(stop = 2.0, abstol = 1e-9, reltol = 1e-9, alg = ODEAlg.Auto())
   model = TestDriveTwist()
 end
 
@@ -59,6 +59,6 @@ relations
 end
 
 analysis TestDriveLimitTransient
-  extends TransientAnalysis(stop = 2.0, abstol = 1e-9, reltol = 1e-9)
+  extends TransientAnalysis(stop = 2.0, abstol = 1e-9, reltol = 1e-9, alg = ODEAlg.Auto())
   model = TestDriveLimit()
 end
