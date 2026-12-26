@@ -1,0 +1,140 @@
+"""
+Contact between the two pads of a gripper and two sides of a box. The pads grip the box along its
+y axis. The side it turns to `pad_left` is `side` × y: +1 or -1.
+"""
+component GripperContact
+  pad_left = Frame3D() {^pad_left}
+  pad_right = Frame3D() {^pad_right}
+  "Middle of the box"
+  frame_box = Frame3D() {^frame_box}
+  "Edge lengths of the box"
+  parameter size::Length[3] = [0.06, 0.06, 0.06]
+  "Which side of the box faces the left pad: 1 is +y, -1 is -y"
+  parameter side::Real = 1.0
+  "Half the width and half the height of a pad"
+  parameter pad::Length[2] = [0.01, 0.01]
+  "Contact stiffness of a pad, N/m"
+  parameter k_n::Real = 1.0e5
+  "Contact damping of a pad, N.s/m"
+  parameter d_n::Real = 100.0
+  "Friction coefficient"
+  parameter mu::Real = 0.6
+  left = FaceContact(points = [[pad[1], 0.0, pad[2]], [-pad[1], 0.0, pad[2]], [pad[1], 0.0, -pad[2]], [-pad[1], 0.0, -pad[2]]], normal = [0.0, side, 0.0], final distance = size[2] / 2, final half_size = [size[1] / 2, size[3] / 2], final depth = size[2] / 2, final k_n = k_n, final d_n = d_n, final mu = mu) {^left}
+  right = FaceContact(points = [[pad[1], 0.0, pad[2]], [-pad[1], 0.0, pad[2]], [pad[1], 0.0, -pad[2]], [-pad[1], 0.0, -pad[2]]], normal = [0.0, -side, 0.0], final distance = size[2] / 2, final half_size = [size[1] / 2, size[3] / 2], final depth = size[2] / 2, final k_n = k_n, final d_n = d_n, final mu = mu) {^right}
+relations
+  connect(pad_left, left.frame_a)
+  connect(pad_right, right.frame_a)
+  connect(frame_box, left.frame_b, right.frame_b)
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/GripperContact.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "pad_left": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 200,
+            "x2": 50,
+            "y2": 300,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 200,
+            "x2": 50,
+            "y2": 300,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "pad_right": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 200,
+            "x2": 1050,
+            "y2": 300,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 200,
+            "x2": 1050,
+            "y2": 300,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "frame_box": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": 950,
+            "x2": 550,
+            "y2": 1050,
+            "rot": 90
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": 950,
+            "x2": 550,
+            "y2": 1050,
+            "rot": 90
+          }
+        }
+      }
+    },
+    "left": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 200,
+            "y1": 400,
+            "x2": 350,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "right": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 650,
+            "y1": 400,
+            "x2": 800,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end

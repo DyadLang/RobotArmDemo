@@ -1,0 +1,180 @@
+"""
+Contact with friction between points on one body and a flat face of another: finger pads on the
+side of a box, or the corners of a box on a table.
+
+It works like `SphereContact`. At each point a one-sided spring and damper pushes the bodies
+apart, and friction opposes slip. Both are smoothed near zero, so a gripped part creeps very
+slowly instead of sticking completely. The face is a rectangle, and a point beyond its edges or
+more than `depth` behind it doesn't touch it.
+"""
+component FaceContact
+  "Number of points"
+  structural parameter n_points::Integer = 4
+  "The body with the points"
+  frame_a = Frame3D() {^frame_a}
+  "The body with the face"
+  frame_b = Frame3D() {^frame_b}
+  "One point per row, seen from `frame_a`"
+  parameter points::Real[n_points, 3]
+  "Direction the face looks in, seen from `frame_b`"
+  parameter normal::Real[3] = [0.0, 0.0, 1.0]
+  "Distance from `frame_b` to the face, along `normal`"
+  parameter distance::Length = 0.0
+  "Direction of the face's length, seen from `frame_b`"
+  parameter along::Real[3] = [1.0, 0.0, 0.0]
+  "Half the length and half the width of the face"
+  parameter half_size::Length[2] = [0.5, 0.5]
+  "How far behind the face a point still touches it"
+  parameter depth::Length = 0.02
+  "Contact stiffness of all points together, N/m"
+  parameter k_n::Real = 1.0e5
+  "Contact damping of all points together, N.s/m"
+  parameter d_n::Real = 100.0
+  "Friction coefficient"
+  parameter mu::Real = 0.6
+  "Slip speed below which friction fades out"
+  parameter v_eps::Velocity = 1.0e-4
+  "Distance over which first touch is smoothed"
+  parameter delta_eps::Length = 2.0e-5
+  "Distance over which the contact fades out at the edges"
+  parameter edge_eps::Length = 2.0e-4
+  "Direction of the face's width"
+  final parameter over::Real[3] = cross(normal, along)
+  # Everything below is seen from `frame_b`
+  "Position of `frame_a`"
+  variable offset::Real[3]
+  "Orientation of `frame_a`"
+  variable turn::Real[3, 3]
+  variable offset_rate::Real[3]
+  variable turn_rate::Real[3, 3]
+  "Position of each point"
+  variable p::Real[n_points, 3]
+  "Velocity of each point"
+  variable v::Real[n_points, 3]
+  "Distance of each point in front of the face"
+  variable gap::Real[n_points]
+  "Position of each point along the face's length and width"
+  variable place::Real[n_points, 2]
+  "Distance of each point inside the edges"
+  variable inside::Real[n_points, 2]
+  "Goes from 1 on the face to 0 beyond its edges or too far behind it"
+  variable on_face::Real[n_points]
+  "Overlap at each point, smoothed at first touch"
+  variable pen::Real[n_points]
+  "How much each point touches, from 0 to 1"
+  variable touch::Real[n_points]
+  "Speed at which each point leaves the face"
+  variable v_n::Real[n_points]
+  variable slip::Real[n_points, 3]
+  variable slip_speed::Real[n_points]
+  "Normal force on each point"
+  variable Fn::Real[n_points]
+  "Force on each point"
+  variable F::Real[n_points, 3]
+  "Moment of each point's force about `frame_b`"
+  variable M::Real[n_points, 3]
+  "Force of all points together"
+  variable F_total::Real[3]
+  variable M_total::Real[3]
+  "Normal force of all points together"
+  variable F_normal::Real
+relations
+  offset = frame_b.R * (frame_a.r_0 - frame_b.r_0)
+  turn = frame_b.R * transpose(frame_a.R)
+  offset_rate = der(offset)
+  turn_rate = der(turn)
+  for i in 1:n_points
+    for j in 1:3
+      p[i, j] = offset[j] + turn[j, 1] * points[i, 1] + turn[j, 2] * points[i, 2] + turn[j, 3] * points[i, 3]
+      v[i, j] = offset_rate[j] + turn_rate[j, 1] * points[i, 1] + turn_rate[j, 2] * points[i, 2] + turn_rate[j, 3] * points[i, 3]
+      slip[i, j] = v[i, j] - v_n[i] * normal[j]
+      F[i, j] = Fn[i] * normal[j] - mu * Fn[i] * slip[i, j] / slip_speed[i]
+    end
+    gap[i] = normal[1] * p[i, 1] + normal[2] * p[i, 2] + normal[3] * p[i, 3] - distance
+    v_n[i] = normal[1] * v[i, 1] + normal[2] * v[i, 2] + normal[3] * v[i, 3]
+    pen[i] = (sqrt(gap[i]^2 + delta_eps^2) - gap[i]) / 2
+    touch[i] = (1 - gap[i] / sqrt(gap[i]^2 + delta_eps^2)) / 2
+    place[i, 1] = along[1] * p[i, 1] + along[2] * p[i, 2] + along[3] * p[i, 3]
+    place[i, 2] = over[1] * p[i, 1] + over[2] * p[i, 2] + over[3] * p[i, 3]
+    for j in 1:2
+      inside[i, j] = (half_size[j]^2 - place[i, j]^2) / (2 * half_size[j])
+    end
+    on_face[i] = (1 + inside[i, 1] / sqrt(inside[i, 1]^2 + edge_eps^2)) * (1 + inside[i, 2] / sqrt(inside[i, 2]^2 + edge_eps^2)) * (1 + (gap[i] + depth) / sqrt((gap[i] + depth)^2 + edge_eps^2)) / 8
+    # The damping can't pull: a point that leaves quickly just lets go
+    Fn[i] = on_face[i] * max(0.0, k_n * pen[i] - d_n * touch[i] * v_n[i]) / n_points
+    slip_speed[i] = sqrt(slip[i, 1]^2 + slip[i, 2]^2 + slip[i, 3]^2 + v_eps^2)
+    M[i, 1] = p[i, 2] * F[i, 3] - p[i, 3] * F[i, 2]
+    M[i, 2] = p[i, 3] * F[i, 1] - p[i, 1] * F[i, 3]
+    M[i, 3] = p[i, 1] * F[i, 2] - p[i, 2] * F[i, 1]
+  end
+  F_total = transpose(F) * fill(1.0, n_points)
+  M_total = transpose(M) * fill(1.0, n_points)
+  F_normal = dot(F_total, normal)
+  # Frames use body coordinates and the opposite sign
+  frame_b.f = F_total
+  frame_b.tau = M_total
+  frame_a.f = -(transpose(turn) * F_total)
+  frame_a.tau = -(transpose(turn) * (M_total - cross(offset, F_total)))
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/FaceContact.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "frame_a": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "frame_b": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end

@@ -1,0 +1,79 @@
+"""
+Two 0.5 kg boxes on a table with a friction coefficient of 0.6, so that 2.94 N can hold them. One
+is pushed sideways with 2 N and should stay. The other is pushed with 4 N and should speed up at
+(4 - 2.94) / 0.5 m/s^2.
+"""
+test component TestBoxOnTable
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0])
+  table = MultibodyComponents.Fixed(r = [0.0, 0.0, 0.0])
+  stays = MultibodyComponents.Body(m = 0.5, orientation_state = MultibodyComponents.OrientationState.Quaternion(), r_0(initial = [0.0, 0.0, 0.03]), I_11 = 3.0e-4, I_22 = 3.0e-4, I_33 = 3.0e-4)
+  slides = MultibodyComponents.Body(m = 0.5, orientation_state = MultibodyComponents.OrientationState.Quaternion(), r_0(initial = [0.0, 0.0, 0.03]), I_11 = 3.0e-4, I_22 = 3.0e-4, I_33 = 3.0e-4)
+  under_stays = FaceContact(points = [[0.03, 0.03, -0.03], [-0.03, 0.03, -0.03], [0.03, -0.03, -0.03], [-0.03, -0.03, -0.03]])
+  under_slides = FaceContact(points = [[0.03, 0.03, -0.03], [-0.03, 0.03, -0.03], [0.03, -0.03, -0.03], [-0.03, -0.03, -0.03]], half_size = [2.0, 2.0])
+  push_stays = MultibodyComponents.WorldForce()
+  push_slides = MultibodyComponents.WorldForce()
+  small = BlockComponents.Sources.Constant(k = 2.0)
+  large = BlockComponents.Sources.Constant(k = 4.0)
+  none = BlockComponents.Sources.Constant(k = 0.0)
+relations
+  connect(table.frame_b, under_stays.frame_b, under_slides.frame_b)
+  connect(under_stays.frame_a, stays.frame_a, push_stays.frame_b)
+  connect(under_slides.frame_a, slides.frame_a, push_slides.frame_b)
+  connect(small.y, push_stays.force_x)
+  connect(large.y, push_slides.force_x)
+  connect(none.y, push_stays.force_y, push_stays.force_z, push_slides.force_y, push_slides.force_z)
+end
+
+analysis TestBoxOnTableTransient
+  extends TransientAnalysis(stop = 1.0, abstol = 1e-8, reltol = 1e-8)
+  model = TestBoxOnTable()
+end
+
+"Raises a flange smoothly by 50 mm between 0.5 and 1 s."
+test component TestLift
+  flange = Flange()
+  variable x::Real
+relations
+  x = max(0.0, min(1.0, (time - 0.5) / 0.5))
+  flange.s = 0.05 * x^3 * (10.0 - 15.0 * x + 6.0 * x^2)
+end
+
+"""
+The gripper closes on a 0.5 kg box that stands on a table, then rises by 50 mm. With friction the
+box should come along. Without it the box should slip out and stay on the table.
+"""
+test component TestGrip
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0])
+  table = MultibodyComponents.Fixed(r = [0.0, 0.0, 0.0])
+  above = MultibodyComponents.Fixed(r = [0.0, 0.0, 0.15])
+  rail = MultibodyComponents.Prismatic(n = [0.0, 0.0, 1.0])
+  lift = TestLift()
+  tool_down = MultibodyComponents.FixedRotation(n = [1.0, 0.0, 0.0], angle = 3.141592653589793)
+  gripper = Gripper()
+  box = MultibodyComponents.Body(m = 0.5, orientation_state = MultibodyComponents.OrientationState.Quaternion(), r_0(initial = [0.0, 0.0, 0.03]), I_11 = 3.0e-4, I_22 = 3.0e-4, I_33 = 3.0e-4)
+  grip = GripperContact(side = -1.0, final mu = mu)
+  under_box = FaceContact(points = [[0.03, 0.03, -0.03], [-0.03, 0.03, -0.03], [0.03, -0.03, -0.03], [-0.03, -0.03, -0.03]])
+  "Friction coefficient between the pads and the box"
+  parameter mu::Real = 0.6
+relations
+  gripper.close = max(0.0, min(1.0, (time - 0.1) / 0.1))
+  connect(above.frame_b, rail.frame_a)
+  connect(lift.flange, rail.axis)
+  connect(rail.frame_b, tool_down.frame_a)
+  connect(tool_down.frame_b, gripper.frame_tool)
+  connect(gripper.pad_left, grip.pad_left)
+  connect(gripper.pad_right, grip.pad_right)
+  connect(box.frame_a, grip.frame_box, under_box.frame_a)
+  connect(table.frame_b, under_box.frame_b)
+end
+
+analysis TestGripTransient
+  extends TransientAnalysis(stop = 1.5, abstol = 1e-7, reltol = 1e-7)
+  model = TestGrip()
+end
+
+"The same without friction between the pads and the box."
+analysis TestGripNoFrictionTransient
+  extends TransientAnalysis(stop = 1.5, abstol = 1e-7, reltol = 1e-7)
+  model = TestGrip(mu = 0.0)
+end

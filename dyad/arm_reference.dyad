@@ -6,8 +6,9 @@ The move to pose `k` starts at `t_move[k]` and lasts `duration[k]`, with zero sp
 acceleration at both ends. The move to the first pose must be over before the simulation starts.
 Moves that overlap add up.
 
-It also tells the controller when it is carrying something: `payload` is `payload_told` from
-`t_grip` to `t_release`, and zero otherwise. It has no memory, only equations.
+It also closes the gripper at `t_grip` and opens it at `t_release`, and tells the controller what
+the arm carries: `payload` is `tool_mass`, plus `payload_told` while the gripper is closed. It has
+no memory, only equations.
 """
 component ArmReference@[input clk]
   "Number of poses"
@@ -20,6 +21,8 @@ component ArmReference@[input clk]
   qd_ref = [RealOutput@[clk]() for i in 1:6] {^qd_ref}
   "Payload the controller should count on, kg"
   payload = RealOutput@[clk]() {^payload}
+  "Wanted position of the gripper: 0 is open, 1 is closed"
+  close = RealOutput@[clk]() {^close}
   "One pose per row, rad. The default lifts a box, carries it across and lowers it"
   parameter waypoints::Real[n_poses, 6] = [[-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], [-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442], [0.24516891, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -1.32562742], [0.24516891, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -1.32562742]]
   "When the move to each pose starts"
@@ -28,10 +31,14 @@ component ArmReference@[input clk]
   parameter duration::Real[n_poses] = [1.0, 0.6, 1.2, 0.6]
   "Payload mass the controller is told"
   parameter payload_told::Mass = 0.5
+  "Mass of the gripper, which the arm always carries"
+  parameter tool_mass::Mass = 0.0
   "When the arm takes hold of the payload"
   parameter t_grip::Time = -1.0
   "When the arm lets go of the payload"
   parameter t_release::Time = 1.0e6
+  "How long the gripper takes to close or open"
+  parameter grip_time::Time = 0.2
   "How much of the move to each pose has passed in time, from 0 to 1"
   variable x::Real[n_poses]
   "How much of the move to each pose has been covered, from 0 to 1"
@@ -56,7 +63,8 @@ relations
   share_rate[n_poses] = sd[n_poses]
   q_ref = transpose(waypoints) * share
   qd_ref = transpose(waypoints) * share_rate
-  payload = payload_told * ifelse(clock_time >= t_grip, 1.0, 0.0) * ifelse(clock_time < t_release, 1.0, 0.0)
+  close = max(0.0, min(1.0, (clock_time - t_grip) / grip_time)) - max(0.0, min(1.0, (clock_time - t_release) / grip_time))
+  payload = tool_mass + payload_told * close
 metadata {
   "Dyad": {
     "icons": {
@@ -101,17 +109,17 @@ metadata {
           "icon": {
             "iconName": "default",
             "x1": 950,
-            "y1": 200,
+            "y1": 150,
             "x2": 1050,
-            "y2": 300,
+            "y2": 250,
             "rot": 0
           },
           "diagram": {
             "iconName": "default",
             "x1": 950,
-            "y1": 200,
+            "y1": 150,
             "x2": 1050,
-            "y2": 300,
+            "y2": 250,
             "rot": 0
           }
         }
@@ -123,17 +131,17 @@ metadata {
           "icon": {
             "iconName": "default",
             "x1": 950,
-            "y1": 450,
+            "y1": 350,
             "x2": 1050,
-            "y2": 550,
+            "y2": 450,
             "rot": 0
           },
           "diagram": {
             "iconName": "default",
             "x1": 950,
-            "y1": 450,
+            "y1": 350,
             "x2": 1050,
-            "y2": 550,
+            "y2": 450,
             "rot": 0
           }
         }
@@ -145,17 +153,39 @@ metadata {
           "icon": {
             "iconName": "default",
             "x1": 950,
-            "y1": 700,
+            "y1": 600,
             "x2": 1050,
-            "y2": 800,
+            "y2": 700,
             "rot": 0
           },
           "diagram": {
             "iconName": "default",
             "x1": 950,
-            "y1": 700,
+            "y1": 600,
             "x2": 1050,
-            "y2": 800,
+            "y2": 700,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "close": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 800,
+            "x2": 1050,
+            "y2": 900,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 800,
+            "x2": 1050,
+            "y2": 900,
             "rot": 0
           }
         }

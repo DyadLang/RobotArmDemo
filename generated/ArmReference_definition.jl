@@ -5,7 +5,7 @@
 
 
 @doc Markdown.doc"""
-   ArmReference(; name, n_poses, waypoints, t_move, duration, payload_told, t_grip, t_release, __overrides)
+   ArmReference(; name, n_poses, waypoints, t_move, duration, payload_told, tool_mass, t_grip, t_release, grip_time, __overrides)
 
 The planned joint motion: a list of poses, visited in order with a smooth move to each.
 
@@ -14,8 +14,9 @@ The move to pose `k` starts at `t_move[k]` and lasts `duration[k]`, with zero sp
 acceleration at both ends. The move to the first pose must be over before the simulation starts.
 Moves that overlap add up.
 
-It also tells the controller when it is carrying something: `payload` is `payload_told` from
-`t_grip` to `t_release`, and zero otherwise. It has no memory, only equations.
+It also closes the gripper at `t_grip` and opens it at `t_release`, and tells the controller what
+the arm carries: `payload` is `tool_mass`, plus `payload_told` while the gripper is closed. It has
+no memory, only equations.
 
 ## Parameters:
 
@@ -26,8 +27,10 @@ It also tells the controller when it is carrying something: `payload` is `payloa
 | `t_move`         | When the move to each pose starts                         | --  |   [-1.0, 0.3, 0.9, 2.1] |
 | `duration`         | How long the move to each pose takes                         | --  |   [1.0, 0.6, 1.2, 0.6] |
 | `payload_told`         | Payload mass the controller is told                         | kg  |   0.5 |
+| `tool_mass`         | Mass of the gripper, which the arm always carries                         | kg  |   0.0 |
 | `t_grip`         | When the arm takes hold of the payload                         | s  |   -1.0 |
 | `t_release`         | When the arm lets go of the payload                         | s  |   1.0e6 |
+| `grip_time`         | How long the gripper takes to close or open                         | s  |   0.2 |
 
 ## Connectors
 
@@ -35,6 +38,7 @@ It also tells the controller when it is carrying something: `payload` is `payloa
  * `q_ref` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `qd_ref` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
  * `payload` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
+ * `close` - This connector represents a real signal as an output from a component ([`RealOutput`](@ref))
 
 ## Variables
 
@@ -46,7 +50,7 @@ It also tells the controller when it is carrying something: `payload` is `payloa
 | `share`         | Share of each pose in the present one                         | --  |
 | `share_rate`         | Rate of `share`, 1/s                         | --  |
 """
-@component function ArmReference(; name = nothing, var"n_poses"=4, var"waypoints"=[-0.7690281 -1.36570912 2.02096995 -2.22605715 -1.57079633 -2.33982442; -0.7690281 -1.52926811 1.78058869 -1.8221169 -1.57079633 -2.33982442; 0.24516891 -1.52926811 1.78058869 -1.8221169 -1.57079633 -1.32562742; 0.24516891 -1.36570912 2.02096995 -2.22605715 -1.57079633 -1.32562742], var"t_move"=[-1.0, 0.3, 0.9, 2.1], var"duration"=[Float64(1.0), 0.6, 1.2, 0.6], var"payload_told"=0.5, var"t_grip"=-1.0, var"t_release"=Float64(1000000.0), __overrides = Dict{String, Any}())
+@component function ArmReference(; name = nothing, var"n_poses"=4, var"waypoints"=[-0.7690281 -1.36570912 2.02096995 -2.22605715 -1.57079633 -2.33982442; -0.7690281 -1.52926811 1.78058869 -1.8221169 -1.57079633 -2.33982442; 0.24516891 -1.52926811 1.78058869 -1.8221169 -1.57079633 -1.32562742; 0.24516891 -1.36570912 2.02096995 -2.22605715 -1.57079633 -1.32562742], var"t_move"=[-1.0, 0.3, 0.9, 2.1], var"duration"=[Float64(1.0), 0.6, 1.2, 0.6], var"payload_told"=0.5, var"tool_mass"=Float64(0.0), var"t_grip"=-1.0, var"t_release"=Float64(1000000.0), var"grip_time"=0.2, __overrides = Dict{String, Any}())
   isnothing(name) && throw(ArgumentError("""
     The `name` keyword must be provided. Please consider using the `@named` macro,
     like so:
@@ -70,8 +74,10 @@ It also tells the controller when it is carrying something: `payload` is `payloa
   haskey(__overrides, "t_move") && (t_move = pop!(__overrides, "t_move"))
   haskey(__overrides, "duration") && (duration = pop!(__overrides, "duration"))
   haskey(__overrides, "payload_told") && (payload_told = pop!(__overrides, "payload_told"))
+  haskey(__overrides, "tool_mass") && (tool_mass = pop!(__overrides, "tool_mass"))
   haskey(__overrides, "t_grip") && (t_grip = pop!(__overrides, "t_grip"))
   haskey(__overrides, "t_release") && (t_release = pop!(__overrides, "t_release"))
+  haskey(__overrides, "grip_time") && (grip_time = pop!(__overrides, "grip_time"))
 
   ### Structural Parameters (functions)
 
@@ -98,12 +104,18 @@ It also tells the controller when it is carrying something: `payload` is `payloa
   __local__payload_told = payload_told
   append!(__params, @parameters (payload_told::Real), [description = "Payload mass the controller is told", bounds = (0, Inf)])
   __dyad_seed_parameter!(__initial_conditions, __bindings, payload_told, __local__payload_told)
+  __local__tool_mass = tool_mass
+  append!(__params, @parameters (tool_mass::Real), [description = "Mass of the gripper, which the arm always carries", bounds = (0, Inf)])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, tool_mass, __local__tool_mass)
   __local__t_grip = t_grip
   append!(__params, @parameters (t_grip::Real), [description = "When the arm takes hold of the payload"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, t_grip, __local__t_grip)
   __local__t_release = t_release
   append!(__params, @parameters (t_release::Real), [description = "When the arm lets go of the payload"])
   __dyad_seed_parameter!(__initial_conditions, __bindings, t_release, __local__t_release)
+  __local__grip_time = grip_time
+  append!(__params, @parameters (grip_time::Real), [description = "How long the gripper takes to close or open"])
+  __dyad_seed_parameter!(__initial_conditions, __bindings, grip_time, __local__grip_time)
 
   ### Final Parameters (assignments)
 
@@ -112,6 +124,7 @@ It also tells the controller when it is carrying something: `payload` is `payloa
   append!(__vars, @variables (q_ref(t)[1:6]::Real), [output = true])
   append!(__vars, @variables (qd_ref(t)[1:6]::Real), [output = true])
   append!(__vars, @variables (payload(t)::Real), [output = true])
+  append!(__vars, @variables (close(t)::Real), [output = true])
 
   ### Variables (declarations)
   append!(__vars, @variables (x(t)[1:n_poses]::Real), [description = "How much of the move to each pose has passed in time, from 0 to 1"])
@@ -162,7 +175,8 @@ It also tells the controller when it is carrying something: `payload` is `payloa
   push!(__eqs, share_rate[n_poses] ~ sd[n_poses])
   push!(__eqs, q_ref ~ transpose(waypoints) * share)
   push!(__eqs, qd_ref ~ transpose(waypoints) * share_rate)
-  push!(__eqs, payload ~ payload_told * ifelse(clock_time >= t_grip, 1.0, 0.0) * ifelse(clock_time < t_release, 1.0, 0.0))
+  push!(__eqs, close ~ max(0.0, min(1.0, (clock_time - t_grip) / grip_time)) - max(0.0, min(1.0, (clock_time - t_release) / grip_time)))
+  push!(__eqs, payload ~ tool_mass + payload_told * close)
 
   ### Control Structures
   for k in 1:n_poses

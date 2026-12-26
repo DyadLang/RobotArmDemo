@@ -29,7 +29,7 @@ with_payload(arm, m) = [arm[1:end-1]; merge(arm[end], (body = (m = m, c = [0.0, 
 
 # Runs everything by default. The groups are independent, so they can also be run
 # separately, for example `Pkg.test(test_args = ["move"])`.
-const GROUPS = isempty(ARGS) ? ["inertia", "move", "contact", "drive", "controller", "place", "ensemble", "code", "tuning"] : ARGS
+const GROUPS = isempty(ARGS) ? ["inertia", "move", "contact", "drive", "controller", "place", "ensemble", "code", "tuning", "gripper", "cell"] : ARGS
 
 for group in GROUPS
     include("test_$group.jl")
