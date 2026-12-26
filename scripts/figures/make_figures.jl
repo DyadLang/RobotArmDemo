@@ -2,6 +2,9 @@
 #
 #   julia +dyad-3.6.0 --project=scripts/figures -e "using Pkg; Pkg.instantiate()"
 #   julia +dyad-3.6.0 --project=scripts/figures scripts/figures/make_figures.jl
+#
+# Name the pictures to draw only some of them, for example `make_figures.jl cell`. The model
+# diagram comes from `dyad render RobotArmDemo.PickPlaceCell > assets/cell_diagram.svg`.
 using RobotArmDemo, GLMakie, MultibodyComponents
 using DyadInterface: symbolic_container
 
@@ -54,16 +57,23 @@ function ensemble_figure()
     return fig
 end
 
-function arm_picture()
-    model = RigidPickPlace(; name = :cell)
-    result = Place500gCorrected()
-    fig, _ = MultibodyComponents.render(model, result.sol, 1.5; x = 1.15, y = -0.95, z = 0.75, lookat = [0.12, 0.0, 0.3], up = [0, 0, 1], size = (1000, 1040))
+# The model drawn at one moment of a run, cropped to what was drawn
+function picture(model, result, t; camera...)
+    fig, _ = MultibodyComponents.render(model, result.sol, t; up = [0, 0, 1], size = (1000, 1040), camera...)
     image = Makie.colorbuffer(fig)[1:940, :]           # leaves out the time slider
     drawn = findall(!=(image[1, 1]), image)
     rows, columns = extrema(first.(Tuple.(drawn))), extrema(last.(Tuple.(drawn)))
     return image[max(1, rows[1] - 20):min(end, rows[2] + 20), max(1, columns[1] - 20):min(end, columns[2] + 20)]
 end
 
-save(joinpath(ASSETS, "placement_error.png"), error_figure(); px_per_unit = 2)
-save(joinpath(ASSETS, "ensemble.png"), ensemble_figure(); px_per_unit = 2)
-save(joinpath(ASSETS, "arm.png"), arm_picture())
+cell_picture() = picture(PickPlaceCell(; name = :cell), PickAndPlace(), 2.55; x = 1.35, y = 0.75, z = 0.62, lookat = [0.25, 0.02, 0.25])
+
+const PICTURES = Dict(
+    "placement_error" => (error_figure, (; px_per_unit = 2)),
+    "ensemble" => (ensemble_figure, (; px_per_unit = 2)),
+    "cell" => (cell_picture, (;)),
+)
+for name in (isempty(ARGS) ? keys(PICTURES) : ARGS)
+    draw, options = PICTURES[name]
+    save(joinpath(ASSETS, "$name.png"), draw(); options...)
+end
