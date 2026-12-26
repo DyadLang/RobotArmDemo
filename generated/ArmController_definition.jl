@@ -9,8 +9,8 @@
 
 Tracks a planned joint motion using only the motor encoders.
 
-Each joint gets a spring and damper around its set point, plus the torque that holds the arm's
-own weight. On top of that, `correction = 1` does two things that gain tuning can't:
+Each joint has a `JointController`: a spring and damper around its set point, plus the torque that
+holds the arm's own weight. On top of that, `correction = 1` does two things that gain tuning can't:
 
 - it adds the weight of the payload it was told about to the holding torque;
 - it moves each motor ahead by the angle its gear is about to wind up, `torque / stiffness`,
@@ -119,6 +119,18 @@ equations.
   __sub_statics_overrides = __pop_subcomponent_overrides!(__overrides, "statics")
   push!(__systems, @named statics = RobotArmDemo.UR5eStatics(; payload_offset=payload_offset, __overrides = __sub_statics_overrides))
   __dyad_bind_final!(__bindings, statics, Symbol[], :payload_offset, payload_offset)
+  # Subcomponent joints of type RobotArmDemo.JointController
+  __sub_joints_overrides = __pop_subcomponent_overrides!(__overrides, "joints")
+  joints = System[]
+  for i in 1:6
+    __joints_elem = RobotArmDemo.JointController(; Kp=ModelingToolkit.default_to_parentscope(Kp[i]), Kd=ModelingToolkit.default_to_parentscope(Kd[i]), stiffness=ModelingToolkit.default_to_parentscope(stiffness[i]), correction=ModelingToolkit.default_to_parentscope(correction * gear_correction), name=Symbol("joints", "⸺", i), __overrides = __sub_joints_overrides)
+    push!(joints, __joints_elem)
+    __dyad_bind_final!(__bindings, __joints_elem, Symbol[], :Kp, Kp[i])
+    __dyad_bind_final!(__bindings, __joints_elem, Symbol[], :Kd, Kd[i])
+    __dyad_bind_final!(__bindings, __joints_elem, Symbol[], :stiffness, stiffness[i])
+    __dyad_bind_final!(__bindings, __joints_elem, Symbol[], :correction, correction * gear_correction)
+  end
+  append!(__systems, joints)
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
@@ -136,7 +148,12 @@ equations.
   ### Control Structures
   for i in 1:6
     push!(__eqs, getindex(getproperty(statics, :q), i) ~ q_ref[i])
-    push!(__eqs, tau_cmd[i] ~ Kp[i] * (q_ref[i] + correction * gear_correction * getindex(getproperty(statics, :tau), i) / stiffness[i] - q_motor[i]) + Kd[i] * (qd_ref[i] - qd_motor[i]) + getindex(getproperty(statics, :tau), i))
+    push!(__eqs, connect(q_ref[i], joints[i].q_ref))
+    push!(__eqs, connect(qd_ref[i], joints[i].qd_ref))
+    push!(__eqs, connect(statics.tau[i], joints[i].load))
+    push!(__eqs, connect(q_motor[i], joints[i].q_motor))
+    push!(__eqs, connect(qd_motor[i], joints[i].qd_motor))
+    push!(__eqs, connect(joints[i].tau_cmd, tau_cmd[i]))
   end
 
   # Return completely constructed System

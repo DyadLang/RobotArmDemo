@@ -1,0 +1,30 @@
+"""
+Writes a controller as C code, ready to be called once per sample.
+
+`inputs` and `outputs` name the connectors to pass in and out, in that order; the first input must
+be a single number, not a vector. The controller must only have equations, with no states.
+"""
+partial analysis ControllerCode
+  extends Analysis
+  model = Dyad.EmptyComponent()
+  "Time between two calls"
+  parameter sample_time::Time = 1e-3
+  "Inputs of the C function"
+  parameter inputs::String[:]
+  "Outputs of the C function"
+  parameter outputs::String[:]
+  "Folder for the C files. If empty, a new temporary folder is made"
+  parameter folder::String = ""
+end
+
+"C code for one joint."
+analysis JointControllerCode
+  extends ControllerCode(inputs = ["q_ref", "qd_ref", "load", "q_motor", "qd_motor"], outputs = ["tau_cmd"])
+  model = JointController()
+end
+
+"C code for all six joints, with the arm and payload weight worked out from the planned angles."
+analysis ArmControllerCode
+  extends ControllerCode(inputs = ["payload", "q_ref", "qd_ref", "q_motor", "qd_motor"], outputs = ["tau_cmd"])
+  model = ArmController()
+end

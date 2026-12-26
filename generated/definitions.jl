@@ -21,6 +21,10 @@ import BlockComponents
 let api = isdefined(BlockComponents, :__dyad_constructor_api) ? BlockComponents.__dyad_constructor_api : 1
   api == 2 || error("BlockComponents was generated with Dyad constructor API version $api, but RobotArmDemo requires version 2 (the `__overrides` dict override channel). Regenerate BlockComponents with the same Dyad compiler that generated RobotArmDemo.")
 end
+import DiscreteComponents
+let api = isdefined(DiscreteComponents, :__dyad_constructor_api) ? DiscreteComponents.__dyad_constructor_api : 1
+  api == 2 || error("DiscreteComponents was generated with Dyad constructor API version $api, but RobotArmDemo requires version 2 (the `__overrides` dict override channel). Regenerate DiscreteComponents with the same Dyad compiler that generated RobotArmDemo.")
+end
 import DyadData
 import DyadInterface
 import ElectricalComponents
@@ -213,10 +217,14 @@ component.
 end
 
 
+include("ArmControllerCode_definition.jl")
 include("ArmController_definition.jl")
 include("ArmReference_definition.jl")
+include("ControllerCode_definition.jl")
 include("DrivenArm_definition.jl")
 include("EnsembleRunner_definition.jl")
+include("JointControllerCode_definition.jl")
+include("JointController_definition.jl")
 include("JointDrive_definition.jl")
 include("JointMoveController_definition.jl")
 include("Payload_definition.jl")
@@ -229,6 +237,8 @@ include("Place5kg_definition.jl")
 include("PlacementEnsembleUncorrected_definition.jl")
 include("PlacementEnsemble_definition.jl")
 include("RigidPickPlace_definition.jl")
+include("SampledPickPlace_definition.jl")
+include("SampledPlace5kg_definition.jl")
 include("SphereContact_definition.jl")
 include("TestArmMoveTransient_definition.jl")
 include("TestArmMove_definition.jl")

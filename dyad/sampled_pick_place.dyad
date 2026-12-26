@@ -1,0 +1,226 @@
+"""
+`RigidPickPlace` with the controller running the way it would on the robot: 1000 times per second,
+from sampled encoder values, with the torque held between two samples. The planned motion is
+worked out at the same rate.
+"""
+component SampledPickPlace@[output clk]
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0], render = false) {^world}
+  robot = DrivenArm(q0 = [-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442]) {^robot}
+  hold_box = MultibodyComponents.FixedTranslation(final r = [0.0, 0.0, payload_offset], radius = 0.01, color = [0.35, 0.37, 0.4, 1.0]) {^hold_box}
+  box = Payload(final m = payload) {^box}
+  clock = DiscreteComponents.PeriodicClock@[clk = clk](dt = 0.001) {^clock}
+  now = BlockComponents.Sources.ContinuousClock() {^now}
+  sample_time = DiscreteComponents.Sampler() {^sample_time}
+  sample_q = [DiscreteComponents.Sampler() for i in 1:6] {^sample_q}
+  sample_qd = [DiscreteComponents.Sampler() for i in 1:6] {^sample_qd}
+  hold = [DiscreteComponents.ZeroOrderHold() for i in 1:6] {^hold}
+  reference = ArmReference(final payload_told = payload_told) {^reference}
+  controller = ArmController(final Kp = Kp, final Kd = Kd, final payload_offset = payload_offset, final correction = correction) {^controller}
+  "Real mass of the box"
+  parameter payload::Mass = 0.5
+  "Distance from the tool flange to the centre of the box"
+  parameter payload_offset::Length = 0.12
+  "Mass of the box that the controller is told"
+  parameter payload_told::Mass = 0.5
+  "Payload and gear-deflection correction: 1 is on, 0 is off"
+  parameter correction::Real = 1.0
+  "Position gains, N.m/rad"
+  parameter Kp::Real[6] = [1.0e4, 1.0e4, 1.0e4, 1.0e3, 1.0e3, 1.0e3]
+  "Speed gains, N.m.s/rad"
+  parameter Kd::Real[6] = [250.0, 250.0, 250.0, 20.0, 20.0, 20.0]
+relations
+  connect(world.frame_b, robot.frame_base)
+  connect(robot.frame_tool, hold_box.frame_a)
+  connect(hold_box.frame_b, box.frame_a)
+  connect(now.y, sample_time.u)
+  connect(sample_time.y, reference.clock_time, clock.y)
+  connect(reference.payload, controller.payload)
+  for i in 1:6
+    connect(reference.q_ref[i], controller.q_ref[i])
+    connect(reference.qd_ref[i], controller.qd_ref[i])
+    connect(robot.q_motor[i], sample_q[i].u)
+    connect(robot.qd_motor[i], sample_qd[i].u)
+    connect(sample_q[i].y, controller.q_motor[i])
+    connect(sample_qd[i].y, controller.qd_motor[i])
+    connect(controller.tau_cmd[i], hold[i].u)
+    connect(hold[i].y, robot.tau_cmd[i])
+  end
+metadata {
+  "_links": {
+    "world": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 650,
+            "y1": 850,
+            "x2": 750,
+            "y2": 950,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "robot": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 750,
+            "y1": 400,
+            "x2": 950,
+            "y2": 600,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "hold_box": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "box": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 250,
+            "x2": 1050,
+            "y2": 350,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "now": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 0,
+            "y1": 250,
+            "x2": 80,
+            "y2": 330,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "clock": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 0,
+            "y1": 650,
+            "x2": 80,
+            "y2": 730,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "sample_time": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 100,
+            "y1": 450,
+            "x2": 180,
+            "y2": 530,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "reference": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 220,
+            "y1": 400,
+            "x2": 370,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "sample_q": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 300,
+            "y1": 700,
+            "x2": 380,
+            "y2": 780,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "sample_qd": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 300,
+            "y1": 820,
+            "x2": 380,
+            "y2": 900,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "controller": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 430,
+            "y1": 400,
+            "x2": 580,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "hold": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 630,
+            "y1": 450,
+            "x2": 710,
+            "y2": 530,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end
+
+"The 5 kg payload with the corrected controller on a 1 kHz clock."
+analysis SampledPlace5kg
+  extends TransientAnalysis(stop = 3.5, abstol = 1e-7, reltol = 1e-7)
+  model = SampledPickPlace(payload = 5.0, payload_told = 5.0, correction = 1.0)
+end

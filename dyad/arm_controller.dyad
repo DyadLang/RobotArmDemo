@@ -1,8 +1,8 @@
 """
 Tracks a planned joint motion using only the motor encoders.
 
-Each joint gets a spring and damper around its set point, plus the torque that holds the arm's
-own weight. On top of that, `correction = 1` does two things that gain tuning can't:
+Each joint has a `JointController`: a spring and damper around its set point, plus the torque that
+holds the arm's own weight. On top of that, `correction = 1` does two things that gain tuning can't:
 
 - it adds the weight of the payload it was told about to the holding torque;
 - it moves each motor ahead by the angle its gear is about to wind up, `torque / stiffness`,
@@ -37,10 +37,16 @@ component ArmController@[input clk]
   "Distance from the tool flange to the payload's centre of mass"
   parameter payload_offset::Length = 0.12
   statics = UR5eStatics@[clk = clk](final payload_offset = payload_offset) {^statics}
+  joints = [JointController(final Kp = Kp[i], final Kd = Kd[i], final stiffness = stiffness[i], final correction = correction * gear_correction) for i in 1:6] {^joints}
 relations
   for i in 1:6
     statics.q[i] = q_ref[i]
-    tau_cmd[i] = Kp[i] * (q_ref[i] + correction * gear_correction * statics.tau[i] / stiffness[i] - q_motor[i]) + Kd[i] * (qd_ref[i] - qd_motor[i]) + statics.tau[i]
+    connect(q_ref[i], joints[i].q_ref)
+    connect(qd_ref[i], joints[i].qd_ref)
+    connect(statics.tau[i], joints[i].load)
+    connect(q_motor[i], joints[i].q_motor)
+    connect(qd_motor[i], joints[i].qd_motor)
+    connect(joints[i].tau_cmd, tau_cmd[i])
   end
   statics.payload = correction * payload
 metadata {
@@ -191,6 +197,7 @@ metadata {
         }
       }
     },
+    "joints": {"Dyad": {"placement": {"diagram": {"iconName": "default", "x1": 650, "y1": 400, "x2": 850, "y2": 600, "rot": 0}}}},
     "statics": {
       "Dyad": {
         "placement": {
