@@ -126,7 +126,7 @@ using DyadInterface: AbstractTransientAnalysisSpec, TransientAnalysisSpec
   ### Components
   # Subcomponent model of type RobotArmDemo.SampledPickPlace
   __sub_model_overrides = __pop_subcomponent_overrides!(__overrides, "model")
-  push!(__systems, @named model = RobotArmDemo.SampledPickPlace(; payload=Float64(5.0), payload_told=Float64(5.0), correction=Float64(1.0), Kp=[Float64(20000.0), Float64(20000.0), Float64(20000.0), Float64(2000.0), Float64(2000.0), Float64(1000.0)], Kd=[Float64(240.0), Float64(500.0), Float64(500.0), Float64(17.0), Float64(21.0), Float64(20.0)], __overrides = __sub_model_overrides))
+  push!(__systems, @named model = RobotArmDemo.SampledPickPlace(; payload=Float64(5.0), payload_told=Float64(5.0), correction=Float64(1.0), Kp=[Float64(20000.0), Float64(20000.0), Float64(20000.0), Float64(2000.0), Float64(2000.0), Float64(1000.0)], Kd=[238.1, Float64(500.0), Float64(500.0), 17.1, 20.7, Float64(20.0)], __overrides = __sub_model_overrides))
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
@@ -198,7 +198,7 @@ function __dyad_base_analysis_spec(spec::SampledPlace5kgTuned__Spec)
   push!(overrides, no_namespace_model.payload_told => 5.0)
   push!(overrides, no_namespace_model.correction => 1.0)
   push!(overrides, no_namespace_model.Kp => [20000.0, 20000.0, 20000.0, 2000.0, 2000.0, 1000.0])
-  push!(overrides, no_namespace_model.Kd => [240.0, 500.0, 500.0, 17.0, 21.0, 20.0])
+  push!(overrides, no_namespace_model.Kd => [238.1, 500.0, 500.0, 17.1, 20.7, 20.0])
   merge!(overrides, spec.__overrides)
   TransientAnalysisSpec(;
     name=spec.name, overrides, __system=spec.__system, var"alg"=spec.var"alg", var"start"=spec.var"start", var"stop"=spec.var"stop", var"abstol"=spec.var"abstol", var"reltol"=spec.var"reltol", var"saveat"=spec.var"saveat", var"dtmax"=spec.var"dtmax", var"dt"=spec.var"dt", var"tstops"=spec.var"tstops", var"automatic_discontinuity_detection"=spec.var"automatic_discontinuity_detection", var"optimize"=spec.var"optimize", var"progress"=spec.var"progress", var"respecialize"=spec.var"respecialize", var"specialization"=spec.var"specialization", var"verbose"=spec.var"verbose", var"log_file"=spec.var"log_file", var"maxiters"=spec.var"maxiters", var"inline_linear_sccs"=spec.var"inline_linear_sccs", var"model"=spec.var"model"

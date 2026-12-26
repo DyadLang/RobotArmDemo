@@ -92,6 +92,11 @@ fixed seed.
 
 ![Placement error of every run against its payload](./assets/ensemble.png)
 
+The payload explains nearly all of the spread without the correction, and friction most of what is
+left with it. The timing moves the placement error by less than 0.01 mm: a late move also ends
+late, and the error is measured half a second after that. These runs use the controller in
+continuous time, not at 1 kHz.
+
 A run failed if the solver didn't reach the end. The speed was about 22,000 runs per hour on 8
 cores of a Neoverse-N1 server, plus about 5 minutes to compile. To use all your cores, start
 Julia with `--threads=auto`:
@@ -103,14 +108,19 @@ result = PlacementEnsemble()     # result.runs is a table with one row per run
 
 ## The controller as C code
 
-`JointControllerCode` writes C code for one joint's controller, and `ArmControllerCode` for all
-six joints with the arm and payload weight. The files go to a new temporary folder, or to the
-`folder` you give.
+`JointControllerCode` writes C code for one large joint's controller, and `ArmControllerCode`
+for all six joints with the arm and payload weight. The files go to a new temporary folder, or
+to the `folder` you give.
 
 ```julia
 code = ArmControllerCode()
-code.folder                      # top.c, top.h
+code.folder                      # top.c, top.h, parameters.h
 ```
+
+`top.h` describes the function to call at each sample. The gains aren't in `top.c`: the function
+takes them as an argument, and `parameters.h` has their values. To use other gains, set them on
+the model as `WristControllerCode` does. The tests compile the C code, which needs the C library's
+headers (on macOS, the Xcode command line tools).
 
 The test records what goes into and comes out of the Dyad controller at each of 3500 samples of
 the 5 kg move, then feeds the same inputs to the C code.
@@ -125,7 +135,7 @@ are for 64-bit ARM with `clang -O2`, without the math library. One call of the f
 takes about 0.03 ms on the server above, of the 1 ms it has.
 
 In `SampledPlace5kg` the controller runs 1000 times per second on sampled encoder values, as on a
-real robot. The box lands 0.32 mm from its place, the same as in continuous time.
+real robot. The planned path is worked out at the same rate; many robots plan at 125 to 500 Hz. The box lands 0.32 mm from its place, the same as in continuous time.
 
 ## Tuning the gains
 
@@ -139,8 +149,9 @@ path more closely. It takes gradients through the solution of the whole model.
 | Error during the move, RMS | 1.28 mm | 0.76 mm |
 | Error during the move, largest | 2.71 mm | 1.55 mm |
 
-One gradient for all twelve gains takes 6.1 s on 4 cores, and one simulation takes 0.5 s. The
-gradients agree with finite differences to 0.1 % or better.
+One gradient for all twelve gains takes about 6 s on 4 cores, and one simulation takes 0.5 s. With
+only twelve gains, finite differences would take about as long. The two agree to 0.1 % or better,
+except for the last wrist, whose gains hardly move the box.
 
 Most of the gains end at the limit of twice their starting value. In continuous time, stiffer
 always tracks better; what stops a real controller is its sample rate. So the limit is a choice,
@@ -173,7 +184,7 @@ place the box within 0.08 mm. The other analyses keep the starting gains.
 | `Place5kgWrongPayload` | 5 kg, but the controller is told 0.5 kg |
 | `SampledPlace5kg`, `SampledPlace5kgTuned` | 5 kg with the controller at 1 kHz, starting and tuned gains |
 | `PlacementEnsemble`, `PlacementEnsembleUncorrected` | 1000 randomized moves, correction on and off |
-| `JointControllerCode`, `ArmControllerCode` | C code of the controller |
+| `JointControllerCode`, `WristControllerCode`, `ArmControllerCode` | C code of the controller |
 | `TuneGains5kg` | gains tuned with gradients |
 
 `EnsembleRunner`, `ControllerCode` and `ControllerTuning` are the general forms of the last three.
@@ -237,7 +248,7 @@ which the importer leaves out when a joint has no damping. It also adds mounting
 base and tool, and writes the controller's `UR5eStatics` from the same numbers. Meshes aren't
 imported; the links are drawn as cylinders of roughly the right size.
 
-The poses in `RigidPickPlace` were worked out once with `scripts/plan_waypoints.jl`, which
+The poses in `ArmReference` were worked out once with `scripts/plan_waypoints.jl`, which
 solves for the joint angles that put the box at each position with the tool pointing down. The
 pictures on this page come from `scripts/figures/make_figures.jl`.
 

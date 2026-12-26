@@ -6,6 +6,9 @@
     runs = ensemble.runs
     @test size(runs, 1) == 12
     @test failed_runs(ensemble) == count(!, runs.solved) == 0
+    # With the correction on, every run places the box within the limit
+    @test missed_runs(ensemble) == 0
+    @test maximum(runs.placement) <= PLACEMENT_LIMIT
     # The draws stay inside their ranges, and differ from run to run and joint to joint
     @test all(0 .<= runs.payload .<= 5)
     @test all(f -> all(0.7 .<= f .<= 1.3), runs.friction)
@@ -22,4 +25,9 @@
     alone = TransientAnalysis(; name = :alone, stop = 3.205, abstol = 1e-7, reltol = 1e-7, model = RigidPickPlace(; name = :model, payload, payload_told = payload, correction = 1.0, friction_scale = m, late))
     @test runs.placement[i] ≈ alone.sol(2.7 + late[3] + 0.5, idxs = symbolic_container(alone).error) rtol = 1e-3
     @test runs.tracking[i] >= runs.placement[i]
+
+    # Runs that can't be solved are counted as failed, and not as misses
+    broken = RobotArmDemo.PlacementEnsemble(runs = 2, payload_min = NaN, payload_max = NaN)
+    @test failed_runs(broken) == 2
+    @test missed_runs(broken) == 0
 end

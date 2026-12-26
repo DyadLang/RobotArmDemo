@@ -55,8 +55,20 @@ const CODE_LIMIT = 1e-6
 
     # The C files are there to take away
     for code in (joint, arm)
-        @test all(isfile, joinpath.(code.folder, ("top.c", "top.h")))
+        @test all(isfile, joinpath.(code.folder, ("top.c", "top.h", "parameters.h")))
+        # `parameters.h` is valid C and fits the generated struct
+        @test success(`$(RobotArmDemo.Clang_unified_jll.clang()) -fsyntax-only -x c $(joinpath(code.folder, "parameters.h"))`)
     end
+    # Values set in an analysis reach the C code and the header
+    wrist = RobotArmDemo.WristControllerCode()
+    @test (wrist.parameters.Kp, wrist.parameters.Kd, wrist.parameters.stiffness) == (1.0e3, 20.0, 6.0e3)
+    @test occursin("6000.0, /* stiffness */", read(joinpath(wrist.folder, "parameters.h"), String))
+    load = r.sol[m.controller.statics.tau[4]]
+    difference = maximum(eachindex(torque)) do k
+        c = only(run_controller(wrist, q_ref[k][4], qd_ref[k][4], load[k], q_motor[k][4], qd_motor[k][4]))
+        abs(c - torque[k][4]) / abs(torque[k][4])
+    end
+    @test difference <= CODE_LIMIT
     # A wrong gain would be noticed
     joint.parameters.Kp *= 1.001
     @test joint_difference() > CODE_LIMIT
