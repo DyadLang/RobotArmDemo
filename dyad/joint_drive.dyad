@@ -1,0 +1,438 @@
+"""
+One joint drive: a motor, a 100:1 strain-wave gear with elasticity, and friction.
+
+`tau_cmd` is the wanted joint torque at the gear output. The drive clips it to `tau_max`
+and turns it into motor current; the current loop is much faster than the joint, so the
+current is taken as ideal. The rotor drives the gear, and the gear's flexible wheel sits
+between the gear and the joint as a spring and damper.
+
+The encoders are on the motor shaft. `q_motor` and `qd_motor` are its angle and speed
+divided by the gear ratio, so they do **not** include `twist`, the angle the gear winds up
+under load: the joint itself is at `q_motor - twist`.
+
+Friction acts on the motor shaft, where the fast bearings and seals are. `tau_coulomb` and
+`d_viscous` give its size as felt at the gear output.
+
+The defaults are one of the three large joints. `WristDrive` is the same drive with the
+values for a wrist joint.
+"""
+component JointDrive
+  "Wanted joint torque at the gear output, N.m"
+  tau_cmd = RealInput() {^tau_cmd}
+  "Motor angle divided by the gear ratio, rad"
+  q_motor = RealOutput() {^q_motor}
+  "Motor speed divided by the gear ratio, rad/s"
+  qd_motor = RealOutput() {^qd_motor}
+  "Gear output, connected to the joint"
+  axis = Spline() {^axis}
+  "Drive housing, connected to the other side of the joint"
+  support = Spline() {^support}
+  "Gear ratio: motor turns per joint turn"
+  parameter ratio::Real = 100.0
+  "Largest joint torque"
+  parameter tau_max::Dyad.Torque = 150.0
+  "Gear stiffness at the output"
+  parameter stiffness::RotationalSpringConstant = 25.0e3
+  "Gear damping at the output"
+  parameter damping::RotationalDampingConstant = 30.0
+  "Inertia of the rotor and wave generator, on the motor shaft"
+  parameter J_rotor::Dyad.Inertia = 1.0e-4
+  "Coulomb friction, felt at the output"
+  parameter tau_coulomb::Dyad.Torque = 3.0
+  "Viscous friction, felt at the output"
+  parameter d_viscous::RotationalDampingConstant = 1.5
+  "Joint speed below which Coulomb friction fades out; a stuck joint creeps slower than this"
+  parameter w_stick::AngularVelocity = 3.0e-4
+  "Scales both kinds of friction"
+  parameter friction_scale::Real = 1.0
+  "Motor torque constant"
+  parameter k_motor::ElectricalTorqueConstant = 0.1
+  "Winding resistance"
+  parameter R_winding::Resistance = 0.2
+  "Joint angle the motor starts at, with no twist"
+  parameter q0::Angle = 0.0
+  limit = BlockComponents.Nonlinear.Limiter(final y_max = tau_max) {^limit}
+  torque_to_current = BlockComponents.Math.Gain(final k = 1 / (ratio * k_motor)) {^torque_to_current}
+  supply = ElectricalComponents.Analog.Sources.CurrentSource() {^supply}
+  winding = ElectricalComponents.Analog.Basic.Resistor(final R = R_winding) {^winding}
+  emf = ElectricalComponents.Analog.Basic.RotationalEMF(final k = k_motor) {^emf}
+  ground = ElectricalComponents.Analog.Basic.Ground() {^ground}
+  rotor = RotationalComponents.Components.Inertia(final J = J_rotor) {^rotor}
+  gear = RotationalComponents.Components.IdealGear(final ratio = ratio) {^gear}
+  elasticity = RotationalComponents.Components.SpringDamper(final c = stiffness, final d = damping) {^elasticity}
+  # The default `Exp` smoothing overflows at motor speeds, so this uses `Sine`
+  coulomb = RotationalComponents.Sources.SignTorque(final tau_nominal = -friction_scale * tau_coulomb / ratio, reg = RotationalComponents.Sources.Regularization.Sine(), final w0 = ratio * w_stick) {^coulomb}
+  viscous = RotationalComponents.Components.Damper(final d = friction_scale * d_viscous / ratio^2) {^viscous}
+  angle = RotationalComponents.Sensors.AngleSensor() {^angle}
+  speed = RotationalComponents.Sensors.VelocitySensor() {^speed}
+  angle_out = BlockComponents.Math.Gain(final k = 1 / ratio) {^angle_out}
+  speed_out = BlockComponents.Math.Gain(final k = 1 / ratio) {^speed_out}
+  "Angle the gear winds up under load"
+  variable twist::Angle
+relations
+  initial rotor.phi = ratio * q0
+  initial rotor.w = 0.0
+  twist = -elasticity.phi_rel
+  connect(tau_cmd, limit.u)
+  connect(limit.y, torque_to_current.u)
+  connect(torque_to_current.y, supply.I)
+  connect(ground.g, supply.p, emf.n)
+  connect(supply.n, winding.p)
+  connect(winding.n, emf.p)
+  connect(emf.housing, support)
+  connect(emf.rotor, rotor.spline_a)
+  connect(rotor.spline_b, gear.spline_a, coulomb.spline, viscous.spline_a, angle.spline, speed.spline)
+  connect(gear.support, coulomb.support, viscous.spline_b, support)
+  connect(gear.spline_b, elasticity.spline_a)
+  connect(elasticity.spline_b, axis)
+  connect(angle.phi, angle_out.u)
+  connect(speed.w, speed_out.u)
+  connect(angle_out.y, q_motor)
+  connect(speed_out.y, qd_motor)
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/JointDrive.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "tau_cmd": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 250,
+            "x2": 50,
+            "y2": 350,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "axis": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "support": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": 950,
+            "x2": 550,
+            "y2": 1050,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": 950,
+            "x2": 550,
+            "y2": 1050,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "q_motor": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 100,
+            "x2": 1050,
+            "y2": 200,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 50,
+            "x2": 1050,
+            "y2": 150,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "qd_motor": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 250,
+            "x2": 1050,
+            "y2": 350,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 150,
+            "x2": 1050,
+            "y2": 250,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "limit": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 80,
+            "y1": 250,
+            "x2": 180,
+            "y2": 350,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "torque_to_current": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 220,
+            "y1": 250,
+            "x2": 320,
+            "y2": 350,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "supply": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 360,
+            "y1": 250,
+            "x2": 460,
+            "y2": 350,
+            "rot": 90
+          }
+        }
+      }
+    },
+    "winding": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 420,
+            "y1": 120,
+            "x2": 520,
+            "y2": 220,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "emf": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 500,
+            "y1": 450,
+            "x2": 600,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "ground": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 360,
+            "y1": 420,
+            "x2": 460,
+            "y2": 520,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "rotor": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 620,
+            "y1": 450,
+            "x2": 720,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "gear": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 740,
+            "y1": 450,
+            "x2": 840,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "elasticity": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 860,
+            "y1": 450,
+            "x2": 960,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "coulomb": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 620,
+            "y1": 650,
+            "x2": 720,
+            "y2": 750,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "viscous": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 740,
+            "y1": 650,
+            "x2": 840,
+            "y2": 750,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "angle": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 620,
+            "y1": 150,
+            "x2": 720,
+            "y2": 250,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "speed": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 620,
+            "y1": 270,
+            "x2": 720,
+            "y2": 370,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "angle_out": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 800,
+            "y1": 50,
+            "x2": 900,
+            "y2": 150,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "speed_out": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 800,
+            "y1": 170,
+            "x2": 900,
+            "y2": 270,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end
+
+"""
+The drive of one of the three wrist joints: `JointDrive` with a smaller motor and gear.
+"""
+component WristDrive
+  extends JointDrive(tau_max = 28.0, stiffness = 6.0e3, damping = 3.0, J_rotor = 1.0e-5, tau_coulomb = 1.0, d_viscous = 0.5, k_motor = 0.05, R_winding = 0.6)
+relations
+end
