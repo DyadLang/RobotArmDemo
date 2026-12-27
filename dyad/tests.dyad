@@ -11,26 +11,19 @@ analysis TestArmReleaseTransient
   model = TestArmRelease()
 end
 
-"The arm moves between two poses and holds, with ideal torque sources in place of joint drives."
+"The arm moves between two poses and holds, with a drive on every joint and no gravity compensation."
 test component TestArmMove
   world = MultibodyComponents.World(n = [0.0, 0.0, -1.0])
-  arm = UR5eArm(q0 = q_start)
+  robot = DrivenArm(q0 = q_start)
   controller = JointMoveController(N = 6, q_start = q_start, q_target = q_target, t_start = 0.5, duration = 1.5, Kp = [2000.0, 2000.0, 2000.0, 500.0, 500.0, 500.0], Kd = [200.0, 200.0, 200.0, 20.0, 20.0, 20.0])
-  motor = [RotationalComponents.Sources.TorqueSource() for i in 1:6]
-  angle = [RotationalComponents.Sensors.AngleSensor() for i in 1:6]
-  speed = [RotationalComponents.Sensors.VelocitySensor() for i in 1:6]
   parameter q_start::Real[6] = [0.0, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
   parameter q_target::Real[6] = [0.8, -1.2, 1.4, -1.7708, -1.5708, 0.8]
 relations
-  connect(world.frame_b, arm.frame_base)
+  connect(world.frame_b, robot.frame_base)
   for i in 1:6
-    connect(motor[i].spline, arm.axis[i])
-    connect(motor[i].support, arm.support[i])
-    connect(angle[i].spline, arm.axis[i])
-    connect(speed[i].spline, arm.axis[i])
-    connect(angle[i].phi, controller.q[i])
-    connect(speed[i].w, controller.qd[i])
-    connect(controller.tau[i], motor[i].tau)
+    connect(robot.q_motor[i], controller.q[i])
+    connect(robot.qd_motor[i], controller.qd[i])
+    connect(controller.tau[i], robot.tau_cmd[i])
   end
 end
 

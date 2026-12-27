@@ -1,0 +1,228 @@
+"""
+The complete cell: the arm picks a box up from a table with its gripper, puts it down somewhere
+else and moves away. Nothing holds the box but friction between it and the pads.
+
+The arm starts above the box. It goes down, grips, lifts, crosses, goes down again, lets go at
+`t_release` and moves up. The controller counts on the gripper's mass all the time, and on the
+box's while the gripper is closed. It treats both as sitting between the pads, which gives the
+right torque because the tool always points straight down.
+"""
+component PickPlaceCell
+  world = MultibodyComponents.World(n = [0.0, 0.0, -1.0], render = false) {^world}
+  robot = DrivenArm(q0 = [-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442]) {^robot}
+  gripper = Gripper(final m_hand = m_hand, final m_finger = m_finger) {^gripper}
+  grip = GripperContact(side = -1.0, final size = box_size, final mu = mu_grip) {^grip}
+  box = LooseBox(final m = payload, final size = box_size, r_start = [0.45, -0.25, 0.12]) {^box}
+  table = MultibodyComponents.Fixed(r = [0.45, 0.0, 0.09], render = false) {^table}
+  table_top = MultibodyComponents.BoxVisualizer(length = 0.3, width = 0.8, height = 0.02, r_shape = [-0.15, 0.0, -0.01], color = [0.8, 0.8, 0.78, 1.0]) {^table_top}
+  on_table = FaceContact(points = [[box_size[1] / 2, box_size[2] / 2, -box_size[3] / 2], [-box_size[1] / 2, box_size[2] / 2, -box_size[3] / 2], [box_size[1] / 2, -box_size[2] / 2, -box_size[3] / 2], [-box_size[1] / 2, -box_size[2] / 2, -box_size[3] / 2]], half_size = [0.15, 0.4]) {^on_table}
+  now = BlockComponents.Sources.ContinuousClock() {^now}
+  reference = ArmReference(n_poses = 6, waypoints = [[-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442], [-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], [-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442], [0.24516891, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -1.32562742], [0.24516891, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -1.32562742], [0.24516891, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -1.32562742]], t_move = [-1.0, 0.3, 1.2, 1.8, 3.0, 4.1], duration = [1.0, 0.6, 0.6, 1.2, 0.6, 0.6], final tool_mass = m_hand + 2 * m_finger, t_grip = 0.9, t_release = 3.8, final payload_told = payload_told) {^reference}
+  controller = ArmController(final correction = correction) {^controller}
+  "Real mass of the box"
+  parameter payload::Mass = 0.5
+  "Edge lengths of the box"
+  parameter box_size::Length[3] = [0.06, 0.06, 0.06]
+  "Mass of the gripper without its fingers"
+  parameter m_hand::Mass = 0.6
+  "Mass of each finger"
+  parameter m_finger::Mass = 0.1
+  "Mass of the box that the controller is told"
+  parameter payload_told::Mass = 0.5
+  "Payload and gear-deflection correction: 1 is on, 0 is off"
+  parameter correction::Real = 1.0
+  "Friction coefficient between the pads and the box"
+  parameter mu_grip::Real = 0.6
+  "Where the centre of the box should end up"
+  parameter place::Length[3] = [0.45, 0.25, 0.12]
+  "Distance of the box from `place`, mm"
+  variable error::Real
+  variable miss::Real[3]
+relations
+  miss = box.frame_a.r_0 - place
+  error = 1000.0 * sqrt(dot(miss, miss) + 1.0e-18)
+  connect(world.frame_b, robot.frame_base) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 750, "y": 560}], "E": 2}], "path": {}}}
+  connect(robot.frame_tool, gripper.frame_tool) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 895, "y": 353}], "E": 2}], "path": {}}}
+  connect(gripper.pad_left, grip.pad_left) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 862, "y": 612}, {"x": 822, "y": 612}, {"x": 822, "y": 668}], "E": 2}], "path": {}}}
+  connect(gripper.pad_right, grip.pad_right) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 928, "y": 612}, {"x": 978, "y": 612}, {"x": 978, "y": 668}], "E": 2}], "path": {}}}
+  connect(box.frame_a, grip.frame_box, on_table.frame_a) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 325, "y": 635}, {"x": 430, "y": 635}], "E": -1}, {"S": 2, "M": [{"x": 900, "y": 860}, {"x": 430, "y": 860}], "E": -1}, {"S": 3, "M": [], "E": -1}], "junctions": [{"x": 430, "y": 740}], "path": {}}}
+  connect(table.frame_b, table_top.frame_a, on_table.frame_b) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 670, "y": 815}], "E": -1}, {"S": 2, "M": [], "E": -1}, {"S": 3, "M": [], "E": -1}], "junctions": [{"x": 670, "y": 740}], "path": {}}}
+  connect(now.y, reference.clock_time) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(reference.q_ref, controller.q_ref) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+  connect(reference.qd_ref, controller.qd_ref) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 362, "y": 297}, {"x": 362, "y": 289}], "E": 2}], "path": {}}}
+  connect(reference.payload, controller.payload) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 376, "y": 342}, {"x": 376, "y": 317}], "E": 2}], "path": {}}}
+  connect(reference.close, gripper.close) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 345, "y": 378}, {"x": 345, "y": 492}], "E": 2}], "path": {}}}
+  connect(robot.q_motor, controller.q_motor) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 865, "y": 254}, {"x": 865, "y": 185}, {"x": 392, "y": 185}, {"x": 392, "y": 345}], "E": 2}], "path": {}}}
+  connect(robot.qd_motor, controller.qd_motor) {"Dyad": {"edges": [{"S": 1, "M": [{"x": 880, "y": 281}, {"x": 880, "y": 168}, {"x": 406, "y": 168}, {"x": 406, "y": 373}], "E": 2}], "path": {}}}
+  connect(controller.tau_cmd, robot.tau_cmd) {"Dyad": {"edges": [{"S": 1, "M": [], "E": 2}], "path": {}}}
+metadata {
+  "_links": {
+    "now": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 10,
+            "y1": 270,
+            "x2": 100,
+            "y2": 360,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "reference": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 150,
+            "y1": 225,
+            "x2": 330,
+            "y2": 405,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "controller": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 425,
+            "y1": 237,
+            "x2": 585,
+            "y2": 397,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "robot": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 660,
+            "y1": 227,
+            "x2": 840,
+            "y2": 407,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "world": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 560,
+            "y1": 510,
+            "x2": 660,
+            "y2": 610,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "gripper": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 830,
+            "y1": 460,
+            "x2": 960,
+            "y2": 590,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "grip": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 845,
+            "y1": 640,
+            "x2": 955,
+            "y2": 750,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "box": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 270,
+            "y1": 660,
+            "x2": 380,
+            "y2": 770,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "on_table": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 470,
+            "y1": 680,
+            "x2": 590,
+            "y2": 800,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "table": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 590,
+            "y1": 785,
+            "x2": 650,
+            "y2": 845,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "table_top": {
+      "Dyad": {
+        "placement": {
+          "diagram": {
+            "iconName": "default",
+            "x1": 720,
+            "y1": 695,
+            "x2": 810,
+            "y2": 785,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end
+
+"The 0.5 kg box, picked up from the table and put down again."
+analysis PickAndPlace
+  extends TransientAnalysis(stop = 5.2, abstol = 1e-7, reltol = 1e-7)
+  model = PickPlaceCell()
+end
+
+"The same with pads that have no friction. The box stays where it was."
+analysis PickAndPlaceNoFriction
+  extends TransientAnalysis(stop = 5.2, abstol = 1e-7, reltol = 1e-7)
+  model = PickPlaceCell(mu_grip = 0.0)
+end

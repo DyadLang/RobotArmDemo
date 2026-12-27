@@ -1,0 +1,77 @@
+"""
+Drives of both sizes pushing against a locked joint, with friction off. The gear then carries
+exactly the commanded torque, so it should wind up by torque / stiffness.
+"""
+test component TestDriveTwist
+  torque = BlockComponents.Sources.Constant(k = 20.0)
+  large = JointDrive(friction_scale = 0.0)
+  wrist = WristDrive(friction_scale = 0.0)
+  lock = RotationalComponents.Components.Fixed()
+relations
+  connect(torque.y, large.tau_cmd, wrist.tau_cmd)
+  connect(lock.spline, large.axis, large.support, wrist.axis, wrist.support)
+end
+
+analysis TestDriveTwistTransient
+  extends TransientAnalysis(stop = 2.0, abstol = 1e-9, reltol = 1e-9)
+  model = TestDriveTwist()
+end
+
+"""
+Drives turning free loads. A large one is pushed with 4.5 N.m, above its 3 N.m of Coulomb
+friction, and should settle where viscous friction takes the rest. Another gets 2.4 N.m and
+should stay put. A wrist drive is pushed backwards with 1.5 N.m, above its 1 N.m.
+"""
+test component TestDriveFriction
+  above = BlockComponents.Sources.Constant(k = 4.5)
+  below = BlockComponents.Sources.Constant(k = 2.4)
+  backwards = BlockComponents.Sources.Constant(k = -1.5)
+  turning = JointDrive()
+  stuck = JointDrive()
+  wrist = WristDrive()
+  load_turning = RotationalComponents.Components.Inertia(J = 1.0)
+  load_stuck = RotationalComponents.Components.Inertia(J = 1.0)
+  load_wrist = RotationalComponents.Components.Inertia(J = 1.0)
+  housing = RotationalComponents.Components.Fixed()
+relations
+  initial load_turning.phi = 0.0
+  initial load_turning.w = 0.0
+  initial load_stuck.phi = 0.0
+  initial load_stuck.w = 0.0
+  initial load_wrist.phi = 0.0
+  initial load_wrist.w = 0.0
+  connect(above.y, turning.tau_cmd)
+  connect(below.y, stuck.tau_cmd)
+  connect(turning.axis, load_turning.spline_a)
+  connect(stuck.axis, load_stuck.spline_a)
+  connect(backwards.y, wrist.tau_cmd)
+  connect(wrist.axis, load_wrist.spline_a)
+  connect(housing.spline, turning.support, stuck.support, wrist.support)
+end
+
+analysis TestDriveFrictionTransient
+  extends TransientAnalysis(stop = 20.0, abstol = 1e-9, reltol = 1e-9)
+  model = TestDriveFriction()
+end
+
+"""
+Drives of both sizes asked for 400 N.m against a locked joint, and one for -400 N.m. Each should
+stop at its own limit.
+"""
+test component TestDriveLimit
+  torque = BlockComponents.Sources.Constant(k = 400.0)
+  backwards = BlockComponents.Sources.Constant(k = -400.0)
+  large_backwards = JointDrive(friction_scale = 0.0)
+  large = JointDrive(friction_scale = 0.0)
+  wrist = WristDrive(friction_scale = 0.0)
+  lock = RotationalComponents.Components.Fixed()
+relations
+  connect(torque.y, large.tau_cmd, wrist.tau_cmd)
+  connect(backwards.y, large_backwards.tau_cmd)
+  connect(lock.spline, large_backwards.axis, large_backwards.support, large.axis, large.support, wrist.axis, wrist.support)
+end
+
+analysis TestDriveLimitTransient
+  extends TransientAnalysis(stop = 2.0, abstol = 1e-9, reltol = 1e-9)
+  model = TestDriveLimit()
+end

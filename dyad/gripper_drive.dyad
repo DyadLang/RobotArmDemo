@@ -1,0 +1,116 @@
+"""
+Moves the two fingers of a gripper together, like the single motor of a real one.
+
+`close` goes from 0 (open) to 1 (closed). The motor holds the fingers at the wanted opening with
+at most `F_max`. When the fingers meet a part before they are closed, they squeeze it with that
+force, half on each side.
+"""
+component GripperDrive
+  "Wanted position: 0 is open, 1 is closed"
+  close = RealInput() {^close}
+  left = Flange() {^left}
+  right = Flange() {^right}
+  "Largest force of the motor, for both fingers together"
+  parameter F_max::Dyad.Force = 60.0
+  "Distance of each finger from the middle when open"
+  parameter s_open::Length = 0.042
+  "Distance of each finger from the middle when closed"
+  parameter s_closed::Length = 0.01
+  "Position gain, N/m"
+  parameter k::Real = 2.0e4
+  "Speed gain, N.s/m"
+  parameter d::Real = 200.0
+  "Distance of each finger from the middle"
+  variable s::Length
+  "Closing force of the motor"
+  variable F::Dyad.Force
+relations
+  s = left.s
+  left.s = right.s
+  F = max(-F_max, min(F_max, k * (s - s_open + close * (s_open - s_closed)) + d * der(s)))
+  left.f + right.f = F
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/GripperDrive.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "close": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": -50,
+            "x2": 550,
+            "y2": 50,
+            "rot": 90
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 450,
+            "y1": -50,
+            "x2": 550,
+            "y2": 50,
+            "rot": 90
+          }
+        }
+      }
+    },
+    "left": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "right": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end

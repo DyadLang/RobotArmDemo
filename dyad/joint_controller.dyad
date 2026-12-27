@@ -1,0 +1,182 @@
+"""
+Tracks the planned motion of one joint using only its motor encoder.
+
+A spring and damper pull the motor to its set point, and `load`, the torque the joint needs to
+hold its share of the arm, is added on top. The set point is the planned angle plus the angle the
+gear winds up under that load, `load / stiffness`. That way the joint, and not the motor, ends up
+on the planned angle.
+"""
+component JointController@[input clk]
+  "Planned joint angle, rad"
+  q_ref = RealInput@[clk]() {^q_ref}
+  "Planned joint speed, rad/s"
+  qd_ref = RealInput@[clk]() {^qd_ref}
+  "Torque the joint needs to hold still, N.m"
+  load = RealInput@[clk]() {^load}
+  "Motor angle divided by the gear ratio, rad"
+  q_motor = RealInput@[clk]() {^q_motor}
+  "Motor speed divided by the gear ratio, rad/s"
+  qd_motor = RealInput@[clk]() {^qd_motor}
+  "Wanted joint torque, N.m"
+  tau_cmd = RealOutput@[clk]() {^tau_cmd}
+  "Gear-deflection correction: 1 is on, 0 is off"
+  parameter correction::Real = 1.0
+  "Position gain, N.m/rad"
+  parameter Kp::Real = 1.0e4
+  "Speed gain, N.m.s/rad"
+  parameter Kd::Real = 250.0
+  "Gear stiffness the controller assumes, N.m/rad"
+  parameter stiffness::Real = 25.0e3
+relations
+  tau_cmd = Kp * (q_ref + correction * load / stiffness - q_motor) + Kd * (qd_ref - qd_motor) + load
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/JointController.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "q_ref": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 100,
+            "x2": 50,
+            "y2": 200,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 100,
+            "x2": 50,
+            "y2": 200,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "qd_ref": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 275,
+            "x2": 50,
+            "y2": 375,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 275,
+            "x2": 50,
+            "y2": 375,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "load": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "q_motor": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 625,
+            "x2": 50,
+            "y2": 725,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 625,
+            "x2": 50,
+            "y2": 725,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "qd_motor": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 800,
+            "x2": 50,
+            "y2": 900,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 800,
+            "x2": 50,
+            "y2": 900,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "tau_cmd": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end

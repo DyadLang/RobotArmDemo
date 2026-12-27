@@ -7,7 +7,7 @@
 @doc Markdown.doc"""
    TestArmMove(; name, q_start, q_target, __overrides)
 
-The arm moves between two poses and holds, with ideal torque sources in place of joint drives.
+The arm moves between two poses and holds, with a drive on every joint and no gravity compensation.
 
 ## Parameters:
 
@@ -73,33 +73,12 @@ The arm moves between two poses and holds, with ideal torque sources in place of
   # Subcomponent world of type MultibodyComponents.World
   __sub_world_overrides = __pop_subcomponent_overrides!(__overrides, "world")
   push!(__systems, @named world = MultibodyComponents.World(; n=[Float64(0.0), Float64(0.0), -1.0], __symbol_overrides(__sub_world_overrides)...))
-  # Subcomponent arm of type RobotArmDemo.UR5eArm
-  __sub_arm_overrides = __pop_subcomponent_overrides!(__overrides, "arm")
-  push!(__systems, @named arm = RobotArmDemo.UR5eArm(; q0=q_start, __overrides = __sub_arm_overrides))
+  # Subcomponent robot of type RobotArmDemo.DrivenArm
+  __sub_robot_overrides = __pop_subcomponent_overrides!(__overrides, "robot")
+  push!(__systems, @named robot = RobotArmDemo.DrivenArm(; q0=q_start, __overrides = __sub_robot_overrides))
   # Subcomponent controller of type RobotArmDemo.JointMoveController
   __sub_controller_overrides = __pop_subcomponent_overrides!(__overrides, "controller")
   push!(__systems, @named controller = RobotArmDemo.JointMoveController(; N=6, q_start=q_start, q_target=q_target, t_start=0.5, duration=1.5, Kp=[Float64(2000.0), Float64(2000.0), Float64(2000.0), Float64(500.0), Float64(500.0), Float64(500.0)], Kd=[Float64(200.0), Float64(200.0), Float64(200.0), Float64(20.0), Float64(20.0), Float64(20.0)], __overrides = __sub_controller_overrides))
-  # Subcomponent motor of type RotationalComponents.Sources.TorqueSource
-  __sub_motor_overrides = __pop_subcomponent_overrides!(__overrides, "motor")
-  motor = System[]
-  for i in 1:6
-    push!(motor, RotationalComponents.Sources.TorqueSource(; name=Symbol("motor", "⸺", i), __overrides = __sub_motor_overrides))
-  end
-  append!(__systems, motor)
-  # Subcomponent angle of type RotationalComponents.Sensors.AngleSensor
-  __sub_angle_overrides = __pop_subcomponent_overrides!(__overrides, "angle")
-  angle = System[]
-  for i in 1:6
-    push!(angle, RotationalComponents.Sensors.AngleSensor(; name=Symbol("angle", "⸺", i), __overrides = __sub_angle_overrides))
-  end
-  append!(__systems, angle)
-  # Subcomponent speed of type RotationalComponents.Sensors.VelocitySensor
-  __sub_speed_overrides = __pop_subcomponent_overrides!(__overrides, "speed")
-  speed = System[]
-  for i in 1:6
-    push!(speed, RotationalComponents.Sensors.VelocitySensor(; name=Symbol("speed", "⸺", i), __overrides = __sub_speed_overrides))
-  end
-  append!(__systems, speed)
 
   ### Check there are no unmatched overrides
   isempty(__overrides) || throw(ArgumentError("overrides: [$(join(keys(__overrides), ", "))] don't match names found in model. These names may exist in the model but could have been conditionally excluded. Override keys are dotted paths as written in Dyad source (e.g. inner.rate)."))
@@ -112,17 +91,13 @@ The arm moves between two poses and holds, with ideal torque sources in place of
   __assertions = []
 
   ### Equations
-  push!(__eqs, connect(world.frame_b, arm.frame_base))
+  push!(__eqs, connect(world.frame_b, robot.frame_base))
 
   ### Control Structures
   for i in 1:6
-    push!(__eqs, connect(getproperty(motor[i], :spline), getproperty(arm, Symbol(:axis, "⸺", i))))
-    push!(__eqs, connect(getproperty(motor[i], :support), getproperty(arm, Symbol(:support, "⸺", i))))
-    push!(__eqs, connect(getproperty(angle[i], :spline), getproperty(arm, Symbol(:axis, "⸺", i))))
-    push!(__eqs, connect(getproperty(speed[i], :spline), getproperty(arm, Symbol(:axis, "⸺", i))))
-    push!(__eqs, connect(angle[i].phi, controller.q[i]))
-    push!(__eqs, connect(speed[i].w, controller.qd[i]))
-    push!(__eqs, connect(controller.tau[i], motor[i].tau))
+    push!(__eqs, connect(robot.q_motor[i], controller.q[i]))
+    push!(__eqs, connect(robot.qd_motor[i], controller.qd[i]))
+    push!(__eqs, connect(controller.tau[i], robot.tau_cmd[i]))
   end
 
   # Return completely constructed System

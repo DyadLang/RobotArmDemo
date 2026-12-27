@@ -1,0 +1,47 @@
+"""
+Repeats a pick-and-place move many times, each time with a different payload, joint friction and
+timing, and reports how the errors spread.
+
+Every run draws its payload evenly between `payload_min` and `payload_max`, the friction of each
+joint within `friction_spread` of its normal value, and the start of each move within `jitter` of
+the plan. The same `seed` always gives the same runs. The model needs the parameters `payload`,
+`payload_told`, `friction_scale` and `late`, and the variable `error` in mm.
+"""
+partial analysis EnsembleRunner
+  extends Analysis
+  model = Dyad.EmptyComponent()
+  "Number of runs"
+  parameter runs::Integer = 1000
+  "Seed of the random draws"
+  parameter seed::Integer = 62
+  "Smallest payload"
+  parameter payload_min::Mass = 0.0
+  "Largest payload"
+  parameter payload_max::Mass = 5.0
+  "Largest change of a joint's friction, as a share of its normal value"
+  parameter friction_spread::Real = 0.3
+  "Most that a move starts early or late"
+  parameter jitter::Time = 5e-3
+  "Whether the controller is told each run's payload. If not, it keeps the model's `payload_told`"
+  parameter tell_payload::Boolean = true
+  "When the last move ends, if it is on time"
+  parameter t_end::Time = 2.7
+  "How long after the end of the last move the placement is measured"
+  parameter settle::Time = 0.5
+  "Largest placement error that counts as a good placement, mm"
+  parameter limit::Real = 2.0
+  parameter abstol::Real = 1e-7
+  parameter reltol::Real = 1e-7
+end
+
+"1000 pick-and-place moves with the correction on."
+analysis PlacementEnsemble
+  extends EnsembleRunner(runs = 1000, seed = 62)
+  model = RigidPickPlace(correction = 1.0)
+end
+
+"The same 1000 moves with the correction off."
+analysis PlacementEnsembleUncorrected
+  extends EnsembleRunner(runs = 1000, seed = 62)
+  model = RigidPickPlace(correction = 0.0)
+end
