@@ -24,10 +24,18 @@
     late, m, payload = runs.late[i], runs.friction[i], runs.payload[i]
     alone = TransientAnalysis(; name = :alone, stop = 3.205, abstol = 1e-7, reltol = 1e-7, model = RigidPickPlace(; name = :model, payload, payload_told = payload, correction = 1.0, friction_scale = m, late))
     @test runs.placement[i] ≈ alone.sol(2.7 + late[3] + 0.5, idxs = symbolic_container(alone).error) rtol = 1e-3
-    @test runs.tracking[i] >= runs.placement[i]
+    t_place = 2.7 + late[3] + 0.5
+    @test runs.tracking[i] ≈ maximum(alone.sol(0:0.005:t_place, idxs = symbolic_container(alone).error).u) rtol = 1e-4
 
     # Runs that can't be solved are counted as failed, and not as misses
-    broken = RobotArmDemo.PlacementEnsemble(runs = 2, payload_min = NaN, payload_max = NaN)
+    broken = RobotArmDemo.PlacementEnsemble(runs = 2, payload_min = -50.0, payload_max = -40.0)
     @test failed_runs(broken) == 2
     @test missed_runs(broken) == 0
+
+    # The same draws without the correction, and with a controller that isn't told the payload
+    uncorrected = RobotArmDemo.PlacementEnsembleUncorrected(runs = 12)
+    @test uncorrected.runs.payload == runs.payload
+    @test all(uncorrected.runs.placement .> runs.placement)
+    not_told = RobotArmDemo.PlacementEnsemble(runs = 12, tell_payload = false)
+    @test not_told.runs.placement[i] > 5 * runs.placement[i]
 end

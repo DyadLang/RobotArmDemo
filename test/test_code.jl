@@ -10,6 +10,8 @@ const CODE_LIMIT = 1e-6
     box = r.sol(T_MEASURE, idxs = [m.box.frame_a.r_0[i] for i in 1:3])
     println("  5 kg, corrected, controller at 1 kHz: ", round(1000norm(box - PLACE), digits = 2), " mm")
     @test 1000norm(box - PLACE) <= PLACEMENT_LIMIT
+    continuous = RobotArmDemo.Place5kgCorrected()
+    @test 1000norm(box - PLACE) ≈ continuous.sol(T_MEASURE, idxs = symbolic_container(continuous).error) atol = 0.01
 
     # The tuned gains work at 1 kHz too. They follow the plan more closely than the starting ones.
     tuned = RobotArmDemo.SampledPlace5kgTuned()
@@ -57,7 +59,7 @@ const CODE_LIMIT = 1e-6
     for code in (joint, arm)
         @test all(isfile, joinpath.(code.folder, ("top.c", "top.h", "parameters.h")))
         # `parameters.h` is valid C and fits the generated struct
-        @test success(`$(RobotArmDemo.Clang_unified_jll.clang()) -fsyntax-only -x c $(joinpath(code.folder, "parameters.h"))`)
+        @test success(`$(RobotArmDemo.SynchJulia.cc()) -fsyntax-only -Werror=missing-braces -x c $(joinpath(code.folder, "parameters.h"))`)
     end
     # Values set in an analysis reach the C code and the header
     wrist = RobotArmDemo.WristControllerCode()

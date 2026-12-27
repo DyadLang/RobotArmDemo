@@ -58,7 +58,7 @@ function tracking_misses(spec::ControllerTuningSpec)
         u0, p = set(prob, start .* exp.(x))
         # The solver gets its own Jacobian from finite differences. Taking it with derivatives of
         # derivatives gives the same answer, but takes far longer to compile.
-        sol = solve(SciMLBase.remake(prob; u0, p = deepcopy(p)), Rodas5P(autodiff = AutoFiniteDiff()); abstol, reltol, saveat = times)
+        sol = solve(SciMLBase.remake(prob; u0, p = deepcopy(p)), Rodas5P(autodiff = AutoFiniteDiff()); abstol, reltol, saveat = times, verbose = SciMLLogging.None())
         SciMLBase.successful_retcode(sol) || error("the move could not be simulated: $(sol.retcode)")
         return reduce(vcat, [1000 .* miss_of(ProblemState(; u = sol(t), p = sol.prob.p, t)) for t in times])
     end

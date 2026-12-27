@@ -6,6 +6,7 @@ using ModelingToolkit: ModelingToolkit, ODEProblem, System, SymbolicT
 using OrdinaryDiffEqDefault: DefaultImplicitODEAlgorithm
 using Random: Xoshiro
 using SciMLBase: SciMLBase, solve
+import SciMLLogging
 using Statistics: quantile
 using SymbolicIndexingInterface: ProblemState, getsym, setsym_oop
 
@@ -74,7 +75,9 @@ function DyadInterface.run_analysis(spec::EnsembleRunnerSpec)
         u0, p = set(prob, [draw.payload; told; draw.friction; draw.late])
         # The parameters hold scratch space for the model's equations. Runs on different threads
         # would overwrite each other's, so each run gets its own copy.
-        sol = solve(SciMLBase.remake(prob; u0, p = deepcopy(p)), DefaultImplicitODEAlgorithm(); spec.abstol, spec.reltol)
+        # Failed runs are counted below. Unless it is silent, the solver would also look for
+        # the cause of each failure in the equations, which takes many minutes for this model.
+        sol = solve(SciMLBase.remake(prob; u0, p = deepcopy(p)), DefaultImplicitODEAlgorithm(); spec.abstol, spec.reltol, verbose = SciMLLogging.None())
         error_at(t) = error_of(ProblemState(; u = sol(t), p = sol.prob.p, t))
         SciMLBase.successful_retcode(sol) || return (solved = false, placement = NaN, tracking = NaN)
         t_place = spec.t_end + draw.late[end] + spec.settle

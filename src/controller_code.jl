@@ -34,7 +34,7 @@ run_controller(sol::ControllerCodeSolution, inputs...) = SynchJulia.step!(sol.co
 # A C header with the values of the model's parameters, in the order of the generated `Parameters`.
 function write_parameters(folder, parameters)
     c_value(x::Number) = repr(Float64(x))
-    c_value(x) = string("{{", join(c_value.(x), ", "), "}}")
+    c_value(x) = string("{{{", join(c_value.(x), ", "), "}}}")
     names = replace.(string.(fieldnames(typeof(parameters))), "₊" => ".")
     rows = ["    $(c_value(getfield(parameters, i))), /* $name */" for (i, name) in enumerate(names)]
     write(joinpath(folder, "parameters.h"), """
