@@ -18,10 +18,23 @@ end
 include("test_internals.jl")
 
 @testset "`RobotArmDemo`" begin
+include("ArmController_test.jl")
+include("ArmReference_test.jl")
+include("DrivenArm_test.jl")
+include("JointController_test.jl")
+include("JointDrive_test.jl")
 include("JointMoveController_test.jl")
+include("Payload_test.jl")
+include("RigidPickPlace_test.jl")
+include("SampledPickPlace_test.jl")
 include("SphereContact_test.jl")
 include("TestArmMove_test.jl")
 include("TestArmRelease_test.jl")
 include("TestContactDrop_test.jl")
+include("TestDriveFriction_test.jl")
+include("TestDriveLimit_test.jl")
+include("TestDriveTwist_test.jl")
 include("UR5eArm_test.jl")
+include("UR5eStatics_test.jl")
+include("WristDrive_test.jl")
 end

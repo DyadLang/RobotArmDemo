@@ -1,0 +1,9 @@
+# Environment for the README's pictures.
+[deps]
+DyadInterface = "99806f68-afab-45ca-9d8c-ceff6bc61f54"
+GLMakie = "e9467ef8-e4e7-5192-8a1a-b1aee30e663a"
+MultibodyComponents = "01883e52-22cd-4538-b14d-b44f958a131d"
+RobotArmDemo = "1f39f8a6-8ad9-4556-89a8-0b2aeb2d8a9d"
+
+[sources]
+RobotArmDemo = {path = "../.."}

@@ -1,0 +1,166 @@
+"""
+The planned joint motion: a list of poses, visited in order with a smooth move to each.
+
+`waypoints` holds one pose per row, worked out once and offline by `scripts/plan_waypoints.jl`.
+The move to pose `k` starts at `t_move[k]` and lasts `duration[k]`, with zero speed and
+acceleration at both ends. The move to the first pose must be over before the simulation starts.
+Moves that overlap add up.
+
+It also tells the controller when it is carrying something: `payload` is `payload_told` from
+`t_grip` to `t_release`, and zero otherwise. It has no memory, only equations.
+"""
+component ArmReference@[input clk]
+  "Number of poses"
+  structural parameter n_poses::Integer = 4
+  "Time, s"
+  clock_time = RealInput@[clk]() {^clock_time}
+  "Planned joint angles, rad"
+  q_ref = [RealOutput@[clk]() for i in 1:6] {^q_ref}
+  "Planned joint speeds, rad/s"
+  qd_ref = [RealOutput@[clk]() for i in 1:6] {^qd_ref}
+  "Payload the controller should count on, kg"
+  payload = RealOutput@[clk]() {^payload}
+  "One pose per row, rad. The default lifts a box, carries it across and lowers it"
+  parameter waypoints::Real[n_poses, 6] = [[-0.7690281, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -2.33982442], [-0.7690281, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -2.33982442], [0.24516891, -1.52926811, 1.78058869, -1.8221169, -1.57079633, -1.32562742], [0.24516891, -1.36570912, 2.02096995, -2.22605715, -1.57079633, -1.32562742]]
+  "When the move to each pose starts"
+  parameter t_move::Real[n_poses] = [-1.0, 0.3, 0.9, 2.1]
+  "How long the move to each pose takes"
+  parameter duration::Real[n_poses] = [1.0, 0.6, 1.2, 0.6]
+  "Payload mass the controller is told"
+  parameter payload_told::Mass = 0.5
+  "When the arm takes hold of the payload"
+  parameter t_grip::Time = -1.0
+  "When the arm lets go of the payload"
+  parameter t_release::Time = 1.0e6
+  "How much of the move to each pose has passed in time, from 0 to 1"
+  variable x::Real[n_poses]
+  "How much of the move to each pose has been covered, from 0 to 1"
+  variable s::Real[n_poses]
+  "Rate of `s`, 1/s"
+  variable sd::Real[n_poses]
+  "Share of each pose in the present one"
+  variable share::Real[n_poses]
+  "Rate of `share`, 1/s"
+  variable share_rate::Real[n_poses]
+relations
+  for k in 1:n_poses
+    x[k] = max(0.0, min(1.0, (clock_time - t_move[k]) / duration[k]))
+    s[k] = x[k]^3 * (10.0 - 15.0 * x[k] + 6.0 * x[k]^2)
+    sd[k] = 30.0 * x[k]^2 * (1.0 - x[k])^2 / duration[k]
+  end
+  for k in 1:(n_poses - 1)
+    share[k] = s[k] - s[k + 1]
+    share_rate[k] = sd[k] - sd[k + 1]
+  end
+  share[n_poses] = s[n_poses]
+  share_rate[n_poses] = sd[n_poses]
+  q_ref = transpose(waypoints) * share
+  qd_ref = transpose(waypoints) * share_rate
+  payload = payload_told * ifelse(clock_time >= t_grip, 1.0, 0.0) * ifelse(clock_time < t_release, 1.0, 0.0)
+metadata {
+  "Dyad": {
+    "icons": {
+      "default": "dyad://RobotArmDemo/ArmReference.svg"
+    },
+    "labels": [
+      {
+        "label": "$(instance)",
+        "layer": "icon",
+        "x": 500,
+        "y": 1110,
+        "rot": 0
+      }
+    ]
+  },
+  "_links": {
+    "clock_time": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": -50,
+            "y1": 450,
+            "x2": 50,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "q_ref": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 200,
+            "x2": 1050,
+            "y2": 300,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 200,
+            "x2": 1050,
+            "y2": 300,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "qd_ref": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 450,
+            "x2": 1050,
+            "y2": 550,
+            "rot": 0
+          }
+        }
+      }
+    },
+    "payload": {
+      "Dyad": {
+        "placement": {
+          "icon": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 700,
+            "x2": 1050,
+            "y2": 800,
+            "rot": 0
+          },
+          "diagram": {
+            "iconName": "default",
+            "x1": 950,
+            "y1": 700,
+            "x2": 1050,
+            "y2": 800,
+            "rot": 0
+          }
+        }
+      }
+    }
+  }
+}
+end
